@@ -42,6 +42,25 @@ def norm_key(value: Any) -> str:
     return s
 
 
+def is_ok_mark(value: Any) -> bool:
+    """True when a cell confirms a KO-department "ОК" mark: Cyrillic "ОК" or Latin
+    "OK" (case-insensitive, either script - department staff type it in Cyrillic),
+    or a positive count (some sheets record a quantity instead of the word itself).
+    Business rule confirmed by the department 2026-12-02: a documentation-stage
+    ("Оформление КД") row carrying this mark is sufficient evidence the project was
+    handed over, independent of every other stage's state. Never used for any
+    other stage or status column - callers decide where it applies."""
+    text = clean_text(value)
+    if text is None:
+        return False
+    if norm_key(text) == "ok":
+        return True
+    try:
+        return float(text.replace(",", ".")) > 0
+    except ValueError:
+        return False
+
+
 # --------------------------------------------------------------------------- #
 # Dates
 # --------------------------------------------------------------------------- #

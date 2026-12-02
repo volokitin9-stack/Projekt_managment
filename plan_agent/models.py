@@ -166,8 +166,9 @@ class Activity:
 PROJECT_FIELDS = [
     "external_project_id", "record_category", "project_name", "manufacturer", "vehicle_model", "product_type",
     "article_number", "assigned_engineer", "priority", "priority_original", "planned_stage", "work_status",
-    "description", "planned_deadline", "planned_start_date", "actual_completion_date", "source_file",
-    "source_sheet", "source_row", "source_rows", "last_plan_month", "extra_attributes", "dependencies", "stages",
+    "description", "planned_deadline", "planned_start_date", "actual_completion_date", "completion_confirmed",
+    "source_file", "source_sheet", "source_row", "source_rows", "last_plan_month", "extra_attributes",
+    "dependencies", "stages",
 ]
 STAGE_TO_DASHBOARD = {"scanning": "scanning", "development": "development", "test_prototype": "prototype",
                       "measurement": "measurement", "documentation": "documentation"}
@@ -187,6 +188,12 @@ class ProjectRecord:
     priority: Optional[str] = None
     current_stage: Optional[str] = None
     project_status: Optional[str] = None
+    # Tri-state, independent of project_status: None = documentation stage not examined this run
+    # (e.g. absent from this month's sheet - never touches a prior value); True = a documentation
+    # ("Оформление КД") row confirmed "ОК" this run; False = a documentation row WAS present this run
+    # but did not carry the mark. Sync-time (ownership.py) keeps True sticky: a later run reporting
+    # False never reopens an already-confirmed project automatically - see docs/KO_COMPLETION_STATUS.md.
+    completion_confirmed: Optional[bool] = None
     planned_start_date: Optional[str] = None
     planned_end_date: Optional[str] = None
     actual_completion_date: Optional[str] = None
@@ -249,6 +256,9 @@ class ProjectRecord:
             "planned_start_date": self.planned_start_date,
             "planned_deadline": self.planned_end_date,
             "actual_completion_date": self.actual_completion_date,
+            # tri-state: None is omitted on write by the backend (never clears a value); see the
+            # field's own docstring on ProjectRecord and ownership.py's dedicated merge rule.
+            "completion_confirmed": self.completion_confirmed,
             "description": self.description,
             # activity source rows are left out so that moving rows in the
             # file is not mistaken for a change of the project's stages

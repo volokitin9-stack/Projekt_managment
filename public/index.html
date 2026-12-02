@@ -1961,7 +1961,7 @@
   function engNormalize(p){
     p.record_category = p.record_category || "main_project";
     p.prio = p.priority || "none";
-    p.is_completed = !!p.actual_completion_date;
+    p.is_completed = !!p.actual_completion_date || !!p.completion_confirmed;
     return p;
   }
 
@@ -3020,7 +3020,9 @@
         '<td>'+thumb+'</td>' +
         '<td>'+escapeHtml(p.make||"—")+'</td><td>'+escapeHtml(p.model||"—")+'</td><td>'+escapeHtml(p.product||"—")+'</td>' +
         '<td'+(p.engineer?'':' class="ghost"')+'>'+escapeHtml(p.engineer||"Не назначен")+'</td>' +
-        '<td>'+fmtDateOnly(p.actual_completion_date)+'</td>' +
+        '<td>'+(p.actual_completion_date ? fmtDateOnly(p.actual_completion_date)
+          : (p.completion_confirmed ? '<span title="Подтверждено отметкой «ОК» у стадии «Оформление КД»; '+
+             'дата сдачи в плане не указана">подтверждено (ОК)</span>' : '—'))+'</td>' +
         '<td><span class="eng-priority-pill '+p.prio+'"><span class="dot"></span>'+ENG_PRIORITY_LABELS[p.prio]+'</span></td>' +
         '<td style="font-family:\'JetBrains Mono\',monospace;font-size:11px;">'+escapeHtml(p.article_number || p.project_id)+'</td>' +
       '</tr>';
@@ -3029,7 +3031,7 @@
       '<div class="eng-form-row" style="margin-bottom:8px;"><input class="eng-input" id="engCompletedSearchInput" style="flex:1 1 220px;" placeholder="Поиск по марке, модели, продукту, инженеру, артикулу…" value="'+escapeHtml(engCompletedSearch)+'"></div>' +
       (list.length ? '<table class="eng-table"><tr><th></th>'+head("make","Марка")+head("model","Модель")+head("product","Продукт")+
         head("engineer","Инженер")+head("actual_completion_date","Дата сдачи")+head("priority","Приоритет")+'<th>Идентификатор</th></tr>'+rows+'</table>'
-        : '<div class="eng-empty">Сданных проектов нет'+(engCompletedSearch?' по этому запросу':' — они появятся здесь по мере того, как в плане будет указана дата сдачи (actual_completion_date)')+'.</div>') +
+        : '<div class="eng-empty">Сданных проектов нет'+(engCompletedSearch?' по этому запросу':' — они появятся здесь по мере того, как в плане будет указана дата сдачи или отметка «ОК» у стадии «Оформление КД»')+'.</div>') +
     '</div>';
   }
 

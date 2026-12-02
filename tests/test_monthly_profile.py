@@ -2,6 +2,7 @@
 import hashlib
 from datetime import date
 
+import openpyxl
 import pytest
 import requests
 
@@ -130,6 +131,105 @@ def test_no_completion_from_hours_or_ok(wb):
     assert all(xx.details["progress_status"] != "done" for r in a.records for xx in r.activities)
     assert all(r.project_status != "completed" for r in a.records)
     assert belgee.article_number == "XX10TEST01"
+    # the "ОК"=1 here sits on a "1С" task inside "Серия перевод", not on the "Оформление" row itself -
+    # confirmed rule below only ever looks at the literal "Оформление"/"Выгрузка в PDM" evidence.
+    # Belgee's actual "Оформление" row (its second activity) carries no "ОК": explicit False, not None.
+    assert belgee.activities[1].details["task_group"] == "Выгрузка в PDM"
+    assert belgee.completion_confirmed is False
+
+
+# --------------------------------------------------------------------------- confirmed КО completion rule
+def _one_project_workbook(path, ok_value, measurement_fact=0, model="S11"):
+    """Single main-project row pair: an unfinished measurement activity + the "Оформление"/"Выгрузка
+    в PDM" row whose "ОК" column drives the confirmed completion rule (config/workflow_automation.json,
+    docs/KO_COMPLETION_STATUS.md)."""
+    wb = openpyxl.Workbook()
+    nov = wb.create_sheet("Ноябрь")
+    make_fixtures.write_month_sheet(nov, [
+        make_fixtures._task("Петров", "CIS", "ЗК", 1, "GAC", model, "Защита картера",
+                            "Примерить", "Примерка", "Замеры", fact=measurement_fact),
+        make_fixtures._task("Петров", "CIS", "ЗК", 1, "GAC", model, "Защита картера",
+                            "Прочее", "Оформление", "Выгрузка в PDM", ok=ok_value, plan=1),
+    ])
+    wb.save(path)
+
+
+def test_documentation_ok_confirms_completion_and_resync_is_idempotent(tmp_path, backend, make_agent):
+    v1 = tmp_path / "ok_v1.xlsx"
+    _one_project_workbook(v1, ok_value=1, measurement_fact=5)      # measurement is IN PROGRESS, not done
+    agent = make_agent(backend)
+    first = agent.receive(v1, "cli", v1.name, target_month="2026-11")
+    assert first.status == "Approval required (dry run)"
+    agent.store.approve("pytest")
+    synced = agent.receive(v1, "cli", v1.name, target_month="2026-11")
+    assert synced.status == "Completed"
+
+    def gac_of(db):
+        rows = [r for r in db if r["manufacturer"] == "GAC" and r["record_category"] == "main_project"]
+        assert len(rows) == 1, rows
+        return rows[0]
+
+    db = projects(backend)
+    p = gac_of(db)
+    assert p["completion_confirmed"] is True
+    assert p["work_status"] == "completed"              # independent of measurement being unfinished
+    assert not p.get("actual_completion_date")          # never fabricated - no date column in this profile
+
+    # resync of the exact same bytes: no duplicate, no spurious "update"
+    again = agent.receive(v1, "cli", v1.name, target_month="2026-11")
+    assert (again.report["counts"]["new"], again.report["counts"]["updated"]) == (0, 0)
+    gac_of(projects(backend))      # still exactly one
+
+    # a later version of the SAME month's file where "ОК" is gone (removed/replaced): the department
+    # rule says a project once confirmed is never reopened automatically by a file change alone
+    v2 = tmp_path / "ok_v2.xlsx"
+    _one_project_workbook(v2, ok_value=None, measurement_fact=8)
+    second = agent.receive(v2, "cli", v2.name, target_month="2026-11")
+    assert second.status == "Completed"
+    p2 = gac_of(projects(backend))         # still exactly one, same identity
+    assert p2["id"] == p["id"]
+    assert p2["completion_confirmed"] is True        # kept
+    assert p2["work_status"] == "completed"          # kept, not reopened
+    assert p2["workload"]["planned_hours"]            # the unrelated hours change still applied
+    rq = requests.get(f"{backend}/api/review-queue?kind=completion_conflict").json()
+    assert rq and rq[0]["payload"]["dashboard_id"] == p["id"]
+    assert "ОК" in rq[0]["reason"] and "Оформление" in rq[0]["reason"]
+
+
+def test_documentation_ok_completion_survives_absence_from_next_month(tmp_path, backend, make_agent):
+    nov_only = tmp_path / "nov_only.xlsx"
+    wb = openpyxl.Workbook()
+    nov = wb.create_sheet("Ноябрь")
+    make_fixtures.write_month_sheet(nov, [
+        make_fixtures._task("Петров", "CIS", "ЗК", 1, "GAC", "S12", "Защита картера",
+                            "Примерить", "Примерка", "Замеры", fact=5),
+        make_fixtures._task("Петров", "CIS", "ЗК", 1, "GAC", "S12", "Защита картера",
+                            "Прочее", "Оформление", "Выгрузка в PDM", ok=1, plan=1),
+    ])
+    dec = wb.create_sheet("Декабрь")
+    make_fixtures.write_month_sheet(dec, [
+        make_fixtures._task("Сидоров", "CIS", "ЗК", 1, "Chery", "Tiggo 4", "Защита картера",
+                            "Разработать", "Разработка", "Разработка"),
+    ])
+    wb.save(nov_only)
+
+    agent = make_agent(backend)
+    agent.receive(nov_only, "cli", nov_only.name, target_month="2026-11")
+    agent.store.approve("pytest")
+    nov_run = agent.receive(nov_only, "cli", nov_only.name, target_month="2026-11")
+    assert nov_run.status == "Completed"
+    db = projects(backend)
+    gac = next(p for p in db if p["manufacturer"] == "GAC")
+    assert gac["completion_confirmed"] is True and gac["work_status"] == "completed"
+
+    # December's sheet never mentions this project at all - the file never clears a dashboard value
+    dec_run = agent.receive(nov_only, "cli", nov_only.name, target_month="2026-12")
+    assert dec_run.status == "Completed"
+    db2 = projects(backend)
+    gac_rows = [p for p in db2 if p["manufacturer"] == "GAC"]
+    assert len(gac_rows) == 1 and gac_rows[0]["id"] == gac["id"]      # not duplicated, not deleted
+    assert gac_rows[0]["completion_confirmed"] is True
+    assert gac_rows[0]["work_status"] == "completed"                 # preserved
 
 
 def test_transfer_extension_is_additional_type(wb):

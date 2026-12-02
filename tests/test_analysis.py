@@ -1,4 +1,5 @@
 """Structure recognition, extraction and workflow interpretation."""
+import openpyxl
 import pytest
 
 from plan_agent.models import Layout, Severity
@@ -114,6 +115,90 @@ def test_row_without_identity_does_not_break_file(tmp_path, vocab):
     r = analyze_file(p, vocab)
     assert [x.external_project_id for x in r.records] == ["A-1", "A-2"]
     assert len(r.row_errors) == 1 and r.row_errors[0]["row"] == 3
+
+
+# --------------------------------------------------------------------------- confirmed КО completion rule
+# Two Excel structures the generic (non-monthly) wide-table parser must both support (the actual
+# structure of AfM CIS+OEM 2026.xlsx has not been confirmed - these are synthetic test files for
+# each variant, per the department's confirmed business rule of 2026-12-02; see
+# docs/KO_COMPLETION_STATUS.md). The monthly work-plan profile's own "ОК" column is covered
+# separately in tests/test_monthly_profile.py.
+def test_documentation_status_flat_column_confirms_completion(tmp_path, vocab):
+    """Variant 1: a dedicated "Статус КД" column, separate from any stage group."""
+    p = tmp_path / "plan.csv"
+    p.write_text("ID;Марка;Модель;Изделие;Статус КД;Срок\n"
+                 "A-1;HAVAL;Jolion;Защита картера;ОК;25.11.2026\n"
+                 "A-2;CHERY;Tiggo 4;Пороги;NOK;01.12.2026\n"
+                 "A-3;GEELY;Monjaro;Фаркоп;;01.12.2026\n", encoding="utf-8")
+    r = analyze_file(p, vocab)
+    a1, a2, a3 = r.records
+    assert a1.completion_confirmed is True and a1.project_status == "completed"
+    assert a1.actual_completion_date is None            # no date source for this column - never fabricated
+    assert a2.completion_confirmed is False and a2.project_status != "completed"   # "NOK" is not "ОК"/"OK"
+    assert a3.completion_confirmed is None               # column empty this row - not examined, stays unknown
+
+
+def _wide_two_row_header_workbook(path, status_value, actual_date=None, measurement_done=False):
+    """Variant 2: "Оформление КД" as its own stage-group header with План/Факт/Статус
+    sub-columns, exactly like the department's other stages - one project row."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    head = ["Марка", "Модель", "Изделие"]
+    for j, h in enumerate(head, start=1):
+        ws.cell(1, j, h)
+    col = len(head) + 1
+    ws.cell(1, col, "Примерка")
+    ws.merge_cells(start_row=1, start_column=col, end_row=1, end_column=col + 1)
+    ws.cell(2, col, "План"); ws.cell(2, col + 1, "Факт")
+    meas_col = col
+    col += 2
+    ws.cell(1, col, "Оформление КД")
+    ws.merge_cells(start_row=1, start_column=col, end_row=1, end_column=col + 2)
+    ws.cell(2, col, "План"); ws.cell(2, col + 1, "Факт"); ws.cell(2, col + 2, "Статус")
+    doc_col = col
+    col += 3
+    ws.cell(3, 1, "HAVAL"); ws.cell(3, 2, "Jolion"); ws.cell(3, 3, "Защита картера")
+    from datetime import date
+    ws.cell(3, meas_col, date(2026, 10, 1))
+    if measurement_done:
+        ws.cell(3, meas_col + 1, date(2026, 10, 5))
+    ws.cell(3, doc_col, date(2026, 11, 1))
+    if actual_date:
+        ws.cell(3, doc_col + 1, actual_date)
+    if status_value is not None:
+        ws.cell(3, doc_col + 2, status_value)
+    wb.save(path)
+
+
+def test_documentation_stage_group_status_confirms_completion_independent_of_other_stages(tmp_path, vocab):
+    p = tmp_path / "plan.xlsx"
+    _wide_two_row_header_workbook(p, status_value="ОК", measurement_done=False)
+    r = analyze_file(p, vocab)
+    rec = r.records[0]
+    assert rec.current_stage == "measurement"            # the other, unfinished stage - untouched
+    assert rec.completion_confirmed is True
+    assert rec.project_status == "completed"              # independent of measurement being unfinished
+    assert rec.actual_completion_date is None              # no "Факт" date under Оформление КД - not fabricated
+
+
+def test_documentation_stage_group_status_latin_ok_case_insensitive_and_keeps_its_own_date(tmp_path, vocab):
+    from datetime import date
+    p = tmp_path / "plan.xlsx"
+    _wide_two_row_header_workbook(p, status_value="ok", actual_date=date(2026, 11, 20))
+    r = analyze_file(p, vocab)
+    rec = r.records[0]
+    assert rec.completion_confirmed is True
+    assert rec.project_status == "completed"
+    assert rec.actual_completion_date == "2026-11-20"    # a real date in the source is kept, never invented
+
+
+def test_documentation_stage_group_no_ok_status_stays_active(tmp_path, vocab):
+    p = tmp_path / "plan.xlsx"
+    _wide_two_row_header_workbook(p, status_value="в работе")
+    r = analyze_file(p, vocab)
+    rec = r.records[0]
+    assert rec.completion_confirmed is False
+    assert rec.project_status != "completed"
 
 
 def test_english_flat_plan(tmp_path, vocab):

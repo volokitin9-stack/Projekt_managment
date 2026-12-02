@@ -33,6 +33,7 @@ fields:
   planned_start_date:     planning_file
   planned_deadline:       planning_file
   actual_completion_date: planning_file
+  completion_confirmed:   planning_file   # sticky: ownership.py never lets a later run clear it to false
   stages:                 planning_file
   dependencies:           planning_file
   extra_attributes:       planning_file
@@ -77,6 +78,7 @@ auto_sync:
     - planned_start_date
     - planned_deadline
     - actual_completion_date
+    - completion_confirmed
     - stages
     - dependencies
     - extra_attributes
