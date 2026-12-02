@@ -6,7 +6,7 @@ from typing import Any, Optional
 
 from .config import Vocabulary
 from .models import Activity, Layout, ProjectRecord, RawTable, Severity, TableSchema
-from .normalize import DateParseError, clean_text, norm_header, norm_key, parse_date
+from .normalize import DateParseError, clean_text, is_ok_mark, norm_header, norm_key, parse_date
 from .schema_detection import IDENTITY_ROLES, TOTAL_ROW
 from .workflow import DONE, WorkflowMapper
 
@@ -167,6 +167,13 @@ class Extractor:
             for role in ("progress", "documentation_status"):
                 if clean_text(val(i, role)):
                     rec.extra_attributes[role] = _jsonable(val(i, role))
+                    if role == "documentation_status":
+                        # Confirmed KO rule (2026-12-02): "ОК"/"OK" (either script, any case) in a
+                        # dedicated "Статус КД" column is sufficient to mark the project handed over,
+                        # independent of every other stage - see WorkflowMapper.derive().
+                        mark = is_ok_mark(val(i, role))
+                        if mark or rec.completion_confirmed is not True:
+                            rec.completion_confirmed = mark
             notes = [c.comment for c in row if c.comment]
             if notes:
                 rec.extra_attributes["cell_notes"] = notes
@@ -191,6 +198,11 @@ class Extractor:
                     continue
                 act = acts.setdefault(stage, Activity(name=stage, stage=stage, stage_mapped=True,
                                                       source_row=src_row))
+                # Confirmed KO rule (2026-12-02): "ОК"/"OK" (either script, any case) against the
+                # documentation ("Оформление КД") stage group is sufficient to mark the project handed
+                # over, independent of every other stage - whether it sits in a dedicated status
+                # sub-column or was written into the stage's date cell instead of a date.
+                doc_ok = stage == "documentation" and is_ok_mark(cell.value)
                 if kind in STAGE_DATE_KINDS or kind == "value":
                     target = STAGE_DATE_KINDS.get(kind, "planned_end")
                     try:
@@ -200,7 +212,7 @@ class Extractor:
                     if iso:
                         setattr(act, target, iso)
                         continue
-                    if self.mapper.v.statuses.match(cell.text())[0]:
+                    if doc_ok or self.mapper.v.statuses.match(cell.text())[0]:
                         kind = "status"          # e.g. "+" or "готово" in a date column
                     elif kind == "value":
                         act.comment = cell.text()
@@ -214,7 +226,13 @@ class Extractor:
                 if kind == "status":
                     act.status_raw = cell.text()
                     act.status = self.mapper.map_status(cell.value)
-                    if act.status is None:
+                    if doc_ok:
+                        rec.completion_confirmed = True
+                        if act.status is None:
+                            act.status = DONE
+                    elif stage == "documentation" and rec.completion_confirmed is not True:
+                        rec.completion_confirmed = False
+                    if act.status is None and not doc_ok:
                         rec.add_issue(Severity.REVIEW, "unmapped_status",
                                       f"{stage}: status '{cell.text()}' not recognised; original kept")
                 elif kind == "engineer":

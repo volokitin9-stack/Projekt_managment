@@ -238,6 +238,7 @@ class PlanAgent:
             if report["mode"] == "sync":
                 self._push_review_queue(a, run_id)
                 self._push_held(plans or [], a, run_id)
+                self._push_completion_conflicts(plans or [], run_id)
         return base.with_suffix(".txt")
 
     def _push_review_queue(self, a, run_id: str) -> None:
@@ -283,6 +284,26 @@ class PlanAgent:
                 self.client.push_review_item(key, "plan_auto_sync_held", payload, p.reason[:2000])
             except ApiError as exc:
                 log.warning("could not queue held change %s: %s", key, exc)
+
+    def _push_completion_conflicts(self, plans, run_id: str) -> None:
+        """A documentation-stage «ОК» mark disappeared for an already-confirmed project (ownership.py
+        kept completion_confirmed=True and reported a conflict instead of reopening it). One item per
+        project; a later run that finds the mark again produces no new conflict here, so nothing needs
+        clearing - see docs/KO_COMPLETION_STATUS.md."""
+        for p in plans:
+            hit = next((c for c in p.conflicts if c.field == "completion_confirmed"
+                       and c.resolution == "kept_confirmed"), None)
+            if not hit:
+                continue
+            key = f"completion_conflict:{p.dashboard_id}"
+            payload = {"project_name": p.record.project_name, "dashboard_id": p.dashboard_id,
+                       "external_project_id": p.record.external_project_id, "sync_run_id": run_id,
+                       "source_file": p.record.source_file, "source_sheet": p.record.source_sheet,
+                       "source_rows": p.record.source_rows}
+            try:
+                self.client.push_review_item(key, "completion_conflict", payload, hit.reason[:2000])
+            except ApiError as exc:
+                log.warning("could not queue completion conflict %s: %s", key, exc)
 
     def _failed(self, run_id, name, error, a=None, status: str = "Failed") -> ProcessOutcome:
         report = {"run_id": run_id, "input_file": name, "mode": "none", "status": status, "fatal_error": error,

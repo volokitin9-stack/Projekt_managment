@@ -23,6 +23,7 @@ const FIELD_LABELS = {
   priority: "Приоритет", priority_original: "Приоритет (исходный)", planned_stage: "Этап по плану",
   work_status: "Статус работ", description: "Описание", planned_deadline: "Плановый срок",
   planned_start_date: "Плановая дата начала", actual_completion_date: "Дата завершения",
+  completion_confirmed: "Подтверждённая сдача (ОК «Оформление КД»)",
   comments: "Комментарии", source: "Источник данных", source_file: "Файл-источник",
   source_sheet: "Лист файла", source_row: "Строка файла", source_rows: "Строки файла",
   last_plan_month: "Последний месяц плана", extra_attributes: "Служебные атрибуты",

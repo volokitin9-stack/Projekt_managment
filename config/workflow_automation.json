@@ -31,7 +31,7 @@
     "planned_if_planned_hours": true,
     "completion_indicators": [],
     "blocker_indicators": [],
-    "_indicators_comment": "Future verified indicators, e.g. {\"field\": \"items_ok\", \"op\": \">=\", \"value\": 1} - empty until the department confirms what ОК / NOK mean. A status set manually in the dashboard (done / blocked) is always used as verified evidence."
+    "_indicators_comment": "'NOK' still has no verified meaning and is only preserved, not interpreted. 'ОК' (items_ok, column 'ОК'/'OK') is now interpreted, but only against the documentation ('Оформление КД') stage: confirmed by the department 2026-12-02 - an 'ОК' mark there is sufficient on its own to consider the project handed over, independent of every other stage, and is implemented directly in plan_agent (profiles/monthly_plan.py:_derive, workflow.py:derive, extraction.py) rather than through this list, since it is a single, now-stable rule rather than a configurable set. See docs/KO_COMPLETION_STATUS.md. A status set manually in the dashboard (done / blocked) is always used as verified evidence."
   },
 
   "workflows": {

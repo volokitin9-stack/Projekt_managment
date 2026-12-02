@@ -174,6 +174,21 @@ class WorkflowMapper:
             rec.project_status = derived_status
             derived.append("project_status")
 
+        # ---- confirmed KO completion rule (2026-12-02) ---------------------
+        # An "ОК" mark against the documentation ("Оформление КД") stage is sufficient on its own,
+        # independent of every other stage's state - never from reaching the stage itself (current_stage
+        # above), hours, or any other single task being done. rec.completion_confirmed is set during
+        # extraction (extraction.py); here it only decides project_status, same as any other explicit
+        # evidence - the stage order / "all stages done" rule above is left completely untouched.
+        if rec.completion_confirmed and rec.project_status != "completed":
+            if rec.project_status == "cancelled":
+                rec.add_issue(Severity.REVIEW, "completion_conflict",
+                              "confirmed «ОК» at «Оформление КД» contradicts project status «отменено»; "
+                              "needs review", "project_status")
+            else:
+                rec.project_status = "completed"
+                derived.append("project_status:documentation_ok")
+
         # ---- dates ---------------------------------------------------------
         starts = [a.planned_start for a in rec.activities if a.planned_start]
         ends = [a.planned_end for a in rec.activities if a.planned_end]
@@ -183,6 +198,13 @@ class WorkflowMapper:
         if not rec.planned_end_date and ends:
             rec.planned_end_date = max(ends)
             derived.append("planned_end_date")
+        if not rec.actual_completion_date and rec.completion_confirmed:
+            # Only a date actually present in the source (the documentation activity's own "Факт"
+            # cell) is used - never fabricated when the mark carries no date (see is_completed).
+            doc_actual = next((a.actual_end for a in main if a.stage == "documentation" and a.actual_end), None)
+            if doc_actual:
+                rec.actual_completion_date = doc_actual
+                derived.append("actual_completion_date:documentation_ok")
         if not rec.actual_completion_date and rec.project_status == "completed":
             actuals = [a.actual_end for a in main if a.actual_end]
             all_done = all(a.status in (DONE, CANCELLED) for a in main)

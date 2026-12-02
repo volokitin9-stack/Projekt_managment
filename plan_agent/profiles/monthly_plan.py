@@ -33,7 +33,7 @@ import yaml
 from openpyxl.utils import column_index_from_string
 
 from ..models import STAGE_TO_DASHBOARD, Activity, ProjectRecord, Severity
-from ..normalize import clean_text, norm_header, norm_key
+from ..normalize import clean_text, is_ok_mark, norm_header, norm_key
 from . import xlsx_fast
 
 STAGE_ORDER = ["scanning", "development", "test_prototype", "measurement", "documentation"]
@@ -802,6 +802,29 @@ class MonthlyPlanProfile:
         if any(a.details["progress_status"] == "in_progress" for a in rec.activities):
             rec.project_status = "in_progress"           # effort was logged; never "completed" automatically
             derived.append("project_status")
+        # Confirmed KO department rule (2026-12-02): an "ОК" mark (column "ОК"/"OK" -> role
+        # items_delivered) against the "Оформление КД" row is sufficient to consider the project
+        # handed over, independent of every other stage's state - never from reaching the stage
+        # itself, hours alone, or any other single task being done. Scoped to the literal
+        # "Оформление" project stage / "Выгрузка в PDM" task group (activity_rules' own comment:
+        # "PDM upload ('Оформление')") - NOT the wider `stage == "documentation"` activity-type
+        # bucket, which also catches "1С"/"КД" registration tasks nested inside unrelated project
+        # stages such as "Серия перевод" (see test_no_completion_from_hours_or_ok: an "ОК" there is
+        # not evidence of a handover). No date is fabricated: if the file carries no completion date
+        # elsewhere, the project still counts as handed over (see server-side is_completed).
+        # completion_confirmed is tri-state; see ProjectRecord's own docstring for why an
+        # "Оформление" row with no mark is still an explicit False (not "not examined") and
+        # ownership.py never lets a later False reopen an already-confirmed project automatically.
+        doc_acts = [a for a in rec.activities
+                    if norm_header(a.details.get("project_stage") or "").startswith("оформлен")
+                    or norm_header(a.details.get("task_group") or "") == norm_header("Выгрузка в PDM")]
+        if any(is_ok_mark(a.details["items_ok"]) for a in doc_acts):
+            rec.completion_confirmed = True
+            if rec.project_status != "completed":
+                rec.project_status = "completed"
+                derived.append("project_status:documentation_ok")
+        elif doc_acts:
+            rec.completion_confirmed = False
 
     def _flag_related(self, records: list[ProjectRecord]) -> None:
         """Related records are reported, never merged: kits and single products

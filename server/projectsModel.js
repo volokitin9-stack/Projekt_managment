@@ -32,9 +32,9 @@ const DATE_RX = /^\d{4}-\d{2}-\d{2}$/;
 const PROJECT_FIELDS = [
   "external_project_id", "record_category", "project_name", "manufacturer", "vehicle_model", "product_type",
   "article_number", "assigned_engineer", "priority", "priority_original", "status", "planned_stage",
-  "work_status", "description", "planned_deadline", "planned_start_date", "actual_completion_date", "comments",
-  "source", "source_file", "source_sheet", "source_row", "source_rows", "last_plan_month", "extra_attributes",
-  "dependencies", "stages", "next_action"
+  "work_status", "description", "planned_deadline", "planned_start_date", "actual_completion_date",
+  "completion_confirmed", "comments", "source", "source_file", "source_sheet", "source_row", "source_rows",
+  "last_plan_month", "extra_attributes", "dependencies", "stages", "next_action"
 ];
 const ALIASES = { make: "manufacturer", model: "vehicle_model", product: "product_type", engineer: "assigned_engineer",
   stage: "status", deadline: "planned_deadline", externalProjectId: "external_project_id" };
@@ -139,6 +139,10 @@ function validateProjectInput(input, { partial = false, strict = true, allowed =
   ["planned_deadline", "planned_start_date", "actual_completion_date"].forEach((f) => {
     if (data[f] !== undefined && data[f] !== null && !DATE_RX.test(String(data[f]))) errors.push(`"${f}" must be YYYY-MM-DD`);
   });
+  if (data.completion_confirmed !== undefined && data.completion_confirmed !== null &&
+      typeof data.completion_confirmed !== "boolean") {
+    errors.push('"completion_confirmed" must be true/false (or null = not determined)');
+  }
   if (data.source_row !== undefined && data.source_row !== null && !Number.isInteger(data.source_row)) {
     errors.push('"source_row" must be an integer');
   }
