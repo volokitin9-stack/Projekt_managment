@@ -128,28 +128,33 @@ function preview() {
       missing.forEach((r) => {
         const candidatesInTo = rows.filter((c) => idsTo.has(c.id));
         const movedTo = candidatesInTo.find((c) => sameIdentity(c.identity, r.identity));
-        const item = { project_id: r.id, project_name: (r.data || {}).project_name || null,
-          manufacturer: (r.data || {}).manufacturer || null, vehicle_model: (r.data || {}).vehicle_model || null,
-          product_type: (r.data || {}).product_type || null, last_seen_month: from, missing_from_month: to };
+        const d = r.data || {};
+        const item = { project_id: r.id, project_name: d.project_name || null,
+          manufacturer: d.manufacturer || null, vehicle_model: d.vehicle_model || null,
+          product_type: d.product_type || null, last_seen_month: from, missing_from_month: to,
+          // current dashboard state, for display next to the candidate - never implies a decision
+          work_status: d.work_status || null, status: d.status || null, version: r.version };
         if (movedTo) {
-          result.moved.push(Object.assign({}, item, { found_as_project_id: movedTo.id,
+          result.moved.push(Object.assign({}, item, { reason_code: "moved", found_as_project_id: movedTo.id,
             found_as_category: movedTo.record_category || "main_project",
             reason: "найден в том же месяце под другим id/категорией - не сдан, а перенесён" }));
           return;
         }
         if (massChange) {
-          result.review.push(Object.assign({}, item, { reason: "часть подозрительно большого изменения - требуется проверка" }));
+          result.review.push(Object.assign({}, item, { reason_code: "mass_change",
+            reason: "часть подозрительно большого изменения - требуется проверка" }));
           return;
         }
         const similar = candidatesInTo.find((c) => similarIdentity(c.identity, r.identity));
         if (similar) {
-          result.review.push(Object.assign({}, item, { similar_project_id: similar.id,
+          result.review.push(Object.assign({}, item, { reason_code: "similar_identity", similar_project_id: similar.id,
             similar_project_name: (similar.data || {}).project_name || null,
             reason: "похожий проект (та же марка и изделие, другая модель) найден в следующем месяце - " +
               "возможно, переименование; не сдан автоматически" }));
           return;
         }
-        result.complete.push(Object.assign({}, item, { reason: "removed_from_next_month" }));
+        result.complete.push(Object.assign({}, item, { reason_code: "removed_from_next_month",
+          reason: "отсутствует в подтверждённом плане следующего месяца" }));
       });
     });
     return result;
@@ -192,4 +197,52 @@ function apply(projectIds, { actor = null } = {}) {
   return { applied, skipped };
 }
 
-module.exports = { confirmedMonths, confirmedPairs, preview, apply, SOURCE };
+/**
+ * Explicit manual confirmation of ONE OR MORE "review" (or still-"complete") candidates, by an
+ * administrator who has looked at them - a separate, intentionally stricter action from apply():
+ * apply() only ever touches the "complete" list; this is the only way to act on "review" at all.
+ * Every item is re-validated against a FRESH preview() right before writing (the classification
+ * itself must still hold - the project must not have changed, reappeared, or already been decided),
+ * AND against the caller-supplied `expected_version` if given (optimistic concurrency - guards
+ * against acting on a stale screen even when the classification itself still happens to match).
+ * Written with source "manual": this is a human decision, so it gets the exact same protection an
+ * admin's own dashboard edit would (never silently overwritten by either automatic rule again - see
+ * MANUAL_EDITABLE/protectManual in server/projectsModel.js).
+ */
+function confirmManual(items, { actor = null } = {}) {
+  const p = preview();
+  const byId = new Map(p.review.concat(p.complete).map((c) => [c.project_id, c]));
+  const applied = [];
+  const skipped = [];
+  (items || []).forEach((entry) => {
+    const projectId = (entry && entry.project_id) || entry;
+    const expectedVersion = entry && entry.expected_version != null ? Number(entry.expected_version) : null;
+    const c = byId.get(projectId);
+    if (!c) { skipped.push({ project_id: projectId, reason: "not_a_candidate" }); return; }
+    const row = projectsModel.getProjectRow(projectId);
+    if (!row) { skipped.push({ project_id: projectId, reason: "not_found" }); return; }
+    if (expectedVersion != null && expectedVersion !== row.version) {
+      skipped.push({ project_id: projectId, reason: "stale_version", current_version: row.version });
+      return;
+    }
+    const r = projectsModel.safeUpdate(projectId, {
+      completion_confirmed: true,
+      completion_reason: "removed_from_next_month",
+      completion_detected_at: nowIso(),
+      completion_last_seen_month: c.last_seen_month,
+      completion_source_version: `ручное подтверждение администратором (${c.reason})`
+    }, { source: "manual", actor: actor || "admin", expectedVersion: row.version });
+    if (r.error) { skipped.push({ project_id: projectId, reason: r.error }); return; }
+    applied.push({ project_id: projectId, project_name: c.project_name, last_seen_month: c.last_seen_month,
+      missing_from_month: c.missing_from_month, confirmed_by: actor || "admin" });
+    reviewQueue.upsert({ kind: "completion_event", source: "manual",
+      payload: { project_id: projectId, reason: "removed_from_next_month", manual: true, confirmed_by: actor || "admin",
+        last_seen_month: c.last_seen_month, missing_from_month: c.missing_from_month },
+      reason: `${c.project_name || projectId}: подтверждено вручную администратором` +
+        (actor ? ` (${actor})` : "") + ` после проверки - ${c.reason}`,
+      severity: "info", dedupeKey: `completion:${projectId}:manual` });
+  });
+  return { applied, skipped };
+}
+
+module.exports = { confirmedMonths, confirmedPairs, preview, apply, confirmManual, SOURCE };
