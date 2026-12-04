@@ -167,6 +167,7 @@ PROJECT_FIELDS = [
     "external_project_id", "record_category", "project_name", "manufacturer", "vehicle_model", "product_type",
     "article_number", "assigned_engineer", "priority", "priority_original", "planned_stage", "work_status",
     "description", "planned_deadline", "planned_start_date", "actual_completion_date", "completion_confirmed",
+    "completion_reason", "completion_detected_at", "completion_last_seen_month", "completion_source_version",
     "source_file", "source_sheet", "source_row", "source_rows", "last_plan_month", "extra_attributes",
     "dependencies", "stages",
 ]
@@ -191,9 +192,21 @@ class ProjectRecord:
     # Tri-state, independent of project_status: None = documentation stage not examined this run
     # (e.g. absent from this month's sheet - never touches a prior value); True = a documentation
     # ("Оформление КД") row confirmed "ОК" this run; False = a documentation row WAS present this run
-    # but did not carry the mark. Sync-time (ownership.py) keeps True sticky: a later run reporting
-    # False never reopens an already-confirmed project automatically - see docs/KO_COMPLETION_STATUS.md.
+    # but did not carry the mark. Sync-time (sync.py's build_plan) keeps True sticky: once a project
+    # is matched with completion_confirmed already true on the dashboard, ANY proposed change -
+    # including this field regressing to false - is held for review instead of applied, so a later
+    # run never reopens it automatically - see docs/KO_COMPLETION_STATUS.md.
     completion_confirmed: Optional[bool] = None
+    # The four fields below are set together, once, at the same moment completion_confirmed first
+    # becomes True (see workflow.py:derive / profiles/monthly_plan.py:_derive) - never re-sent as an
+    # update afterwards, because the sticky rule above blocks any further change to an already
+    # completed project wholesale. completion_detected_at is when the system noticed it, not a
+    # (possibly unknown) real completion date - never fabricated; see actual_completion_date for an
+    # honest completion date when the source actually states one.
+    completion_reason: Optional[str] = None            # "ko_ok" (this module) | "removed_from_next_month" (Node-side, see server/completionRules.js)
+    completion_detected_at: Optional[str] = None        # ISO timestamp of detection, not of completion
+    completion_last_seen_month: Optional[str] = None    # YYYY-MM the project was last confirmed present
+    completion_source_version: Optional[str] = None     # file/version that justified the decision
     planned_start_date: Optional[str] = None
     planned_end_date: Optional[str] = None
     actual_completion_date: Optional[str] = None
@@ -259,6 +272,10 @@ class ProjectRecord:
             # tri-state: None is omitted on write by the backend (never clears a value); see the
             # field's own docstring on ProjectRecord and ownership.py's dedicated merge rule.
             "completion_confirmed": self.completion_confirmed,
+            "completion_reason": self.completion_reason,
+            "completion_detected_at": self.completion_detected_at,
+            "completion_last_seen_month": self.completion_last_seen_month,
+            "completion_source_version": self.completion_source_version,
             "description": self.description,
             # activity source rows are left out so that moving rows in the
             # file is not mistaken for a change of the project's stages

@@ -15,6 +15,7 @@ Rules (from the specification, enforced here):
 from __future__ import annotations
 
 import re
+from datetime import datetime, timezone
 from typing import Optional
 
 from .config import Vocabulary
@@ -188,6 +189,12 @@ class WorkflowMapper:
             else:
                 rec.project_status = "completed"
                 derived.append("project_status:documentation_ok")
+                # Set once, at the moment of this decision - sync.py's build_plan holds any later
+                # change to an already-completed project for review, so these never get overwritten.
+                rec.completion_reason = "ko_ok"
+                rec.completion_detected_at = datetime.now(timezone.utc).isoformat()
+                rec.completion_last_seen_month = rec.last_plan_month
+                rec.completion_source_version = rec.source_file
 
         # ---- dates ---------------------------------------------------------
         starts = [a.planned_start for a in rec.activities if a.planned_start]

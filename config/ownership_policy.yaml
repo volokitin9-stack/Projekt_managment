@@ -33,7 +33,11 @@ fields:
   planned_start_date:     planning_file
   planned_deadline:       planning_file
   actual_completion_date: planning_file
-  completion_confirmed:   planning_file   # sticky: ownership.py never lets a later run clear it to false
+  completion_confirmed:   planning_file   # sticky: sync.py holds any change to an already-completed project for review
+  completion_reason:          planning_file
+  completion_detected_at:     planning_file
+  completion_last_seen_month: planning_file
+  completion_source_version:  planning_file
   stages:                 planning_file
   dependencies:           planning_file
   extra_attributes:       planning_file
@@ -79,6 +83,10 @@ auto_sync:
     - planned_deadline
     - actual_completion_date
     - completion_confirmed
+    - completion_reason
+    - completion_detected_at
+    - completion_last_seen_month
+    - completion_source_version
     - stages
     - dependencies
     - extra_attributes

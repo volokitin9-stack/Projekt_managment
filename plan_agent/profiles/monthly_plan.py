@@ -823,6 +823,12 @@ class MonthlyPlanProfile:
             if rec.project_status != "completed":
                 rec.project_status = "completed"
                 derived.append("project_status:documentation_ok")
+                # Set once, at the moment of this decision - sync.py's build_plan holds any later
+                # change to an already-completed project for review, so these never get overwritten.
+                rec.completion_reason = "ko_ok"
+                rec.completion_detected_at = datetime.now(timezone.utc).isoformat()
+                rec.completion_last_seen_month = rec.last_plan_month
+                rec.completion_source_version = rec.source_file
         elif doc_acts:
             rec.completion_confirmed = False
 
