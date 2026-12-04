@@ -33,9 +33,11 @@ const PROJECT_FIELDS = [
   "external_project_id", "record_category", "project_name", "manufacturer", "vehicle_model", "product_type",
   "article_number", "assigned_engineer", "priority", "priority_original", "status", "planned_stage",
   "work_status", "description", "planned_deadline", "planned_start_date", "actual_completion_date",
-  "completion_confirmed", "comments", "source", "source_file", "source_sheet", "source_row", "source_rows",
+  "completion_confirmed", "completion_reason", "completion_detected_at", "completion_last_seen_month",
+  "completion_source_version", "comments", "source", "source_file", "source_sheet", "source_row", "source_rows",
   "last_plan_month", "extra_attributes", "dependencies", "stages", "next_action"
 ];
+const COMPLETION_REASONS = ["ko_ok", "removed_from_next_month"];
 const ALIASES = { make: "manufacturer", model: "vehicle_model", product: "product_type", engineer: "assigned_engineer",
   stage: "status", deadline: "planned_deadline", externalProjectId: "external_project_id" };
 // accepted on requests but not stored as project data
@@ -46,7 +48,11 @@ const CONTROL_FIELDS = ["version", "actor"];
 const AGENT_WRITABLE = PROJECT_FIELDS.filter((f) => !["status", "comments", "source", "next_action"].includes(f));
 // Fields a person may edit in the dashboard.
 const MANUAL_EDITABLE = ["project_name", "article_number", "assigned_engineer", "priority", "description",
-  "planned_deadline", "work_status", "next_action"];
+  "planned_deadline", "work_status", "next_action",
+  // A person's own completion decision always wins over both automatic completion rules (the "ОК"
+  // mark and "removed from next month's plan" - see docs/KO_COMPLETION_STATUS.md): once this field
+  // is sourced "manual", plan_agent's sync.py and server/completionRules.js both leave it alone.
+  "completion_confirmed"];
 
 const ACTIVITY_AGENT_FIELDS = [
   "activity_key", "plan_month", "sequence", "cycle", "name", "activity_type", "stage", "task_type",
@@ -142,6 +148,18 @@ function validateProjectInput(input, { partial = false, strict = true, allowed =
   if (data.completion_confirmed !== undefined && data.completion_confirmed !== null &&
       typeof data.completion_confirmed !== "boolean") {
     errors.push('"completion_confirmed" must be true/false (or null = not determined)');
+  }
+  if (data.completion_reason !== undefined && data.completion_reason !== null &&
+      !COMPLETION_REASONS.includes(data.completion_reason)) {
+    errors.push(`"completion_reason" must be one of: ${COMPLETION_REASONS.join(", ")} (or null)`);
+  }
+  if (data.completion_last_seen_month !== undefined && data.completion_last_seen_month !== null &&
+      !MONTH_RX.test(data.completion_last_seen_month)) {
+    errors.push('"completion_last_seen_month" must be YYYY-MM');
+  }
+  if (data.completion_source_version !== undefined && data.completion_source_version !== null &&
+      typeof data.completion_source_version !== "string") {
+    errors.push('"completion_source_version" must be text (or null)');
   }
   if (data.source_row !== undefined && data.source_row !== null && !Number.isInteger(data.source_row)) {
     errors.push('"source_row" must be an integer');
@@ -689,9 +707,10 @@ function createProject(input, { externalId = null, needsReview = false, source =
 }
 
 /**
- * Update a project.  For source "agent": empty values never clear data, and a
- * field last edited manually is kept (reported in `conflicts`).  A change of
- * `status` is a recorded stage transition and restarts the stage timer.
+ * Update a project.  For any automated source (anything but "manual" - the agent, the completion
+ * rules engine, ...): empty values never clear data, and a field last edited manually is kept
+ * (reported in `conflicts`).  A change of `status` is a recorded stage transition and restarts the
+ * stage timer.
  */
 function updateProject(id, patch, { actor = null, source = "manual", expectedVersion = null, activities = null,
   activityScope = null, sync = null, stageAt = null, protectManual = true, workflow = null } = {}) {
@@ -715,7 +734,7 @@ function updateProject(id, patch, { actor = null, source = "manual", expectedVer
     Object.keys(incoming).forEach((k) => {
       const v = incoming[k];
       if (v === undefined || k === "external_project_id") return;
-      if (source === "agent" && isEmpty(v)) return;                   // never blank out data
+      if (source !== "manual" && isEmpty(v)) return;                  // never blank out data
       if (k === "record_category") {
         if (v !== (row.record_category || "main_project")) { changes.push([k, row.record_category, v]); row.record_category = v; }
         return;
@@ -725,7 +744,7 @@ function updateProject(id, patch, { actor = null, source = "manual", expectedVer
         return;
       }
       if (JSON.stringify(current[k] === undefined ? null : current[k]) === JSON.stringify(v)) return;
-      if (protectManual && source === "agent" && fieldSources[k] === "manual" && !isEmpty(current[k])) {
+      if (protectManual && source !== "manual" && fieldSources[k] === "manual" && !isEmpty(current[k])) {
         conflicts.push({ field: k, dashboard_value: clone(current[k]), incoming_value: clone(v), resolution: "kept_dashboard",
           reason: "edited manually in the dashboard" });
         return;

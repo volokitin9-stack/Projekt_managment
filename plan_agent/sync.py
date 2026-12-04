@@ -7,7 +7,7 @@ from typing import Optional
 from .client import ApiError, AuthError, DashboardClient, DuplicateError, NetworkError, VersionConflict
 from .config import OwnershipPolicy
 from .matching import ProjectMatcher
-from .models import ChangePlan, ChangeType, Conflict, ProjectRecord
+from .models import ChangePlan, ChangeType, Conflict, ProjectRecord, Severity
 from .ownership import plan_field_changes
 from . import automation
 
@@ -80,6 +80,17 @@ def build_plan(records: list[ProjectRecord], existing: list[dict], policy: Owner
                 wf = None        # the stage/priority decision belongs to the latest plan month only
             act_changes, act_conflicts = diff_activities(m.project, rec)
             conflicts.extend(act_conflicts)
+            if m.project.get("completion_confirmed") and (changes or conflicts or act_changes):
+                # Confirmed KO rule (2026-12-02, extended): a project already confirmed handed over -
+                # by either rule, see docs/KO_COMPLETION_STATUS.md - is never auto-reopened or
+                # silently updated just because the file proposes a change (the "ОК" mark disappearing,
+                # new hours, or the project reappearing after being absent a month). Nothing here is
+                # applied; the proposed changes/conflicts travel with the review record for a person to
+                # look at (surfaced through the existing review queue below, same as any other record
+                # needing review - no separate mechanism).
+                rec.add_issue(Severity.REVIEW, "completion_reappeared",
+                              "проект ранее подтверждён как сданный; файл предлагает изменения - "
+                              "ничего не применено, требуется проверка")
             if identity:
                 plans.append(ChangePlan(rec, ChangeType.REVIEW, pid, m.project.get("version"), changes, conflicts,
                                         reason="identifier change: " + "; ".join(identity),

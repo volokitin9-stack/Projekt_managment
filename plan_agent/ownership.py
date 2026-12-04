@@ -34,39 +34,15 @@ def plan_field_changes(existing: dict, payload: dict, policy: OwnershipPolicy, w
     conflicts: list[Conflict] = []
     identity: list[str] = []
     sources = existing.get("field_sources") or {}
-    # Confirmed KO rule (2026-12-02): a project once confirmed handed over via the "ОК"/«Оформление
-    # КД» mark is never auto-reopened just because a later file no longer carries that mark (removed,
-    # replaced, or the row dropped the mark while the project stays on the sheet) - see
-    # docs/KO_COMPLETION_STATUS.md. Decided up front, against the file's own payload (not the
-    # already-filtered `changes` list), because work_status must be protected the same way even
-    # though it is a different field processed in the same pass.
-    completion_kept = existing.get("completion_confirmed") is True and payload.get("completion_confirmed") is False
+    # Note on completion_confirmed: this function no longer special-cases it. A project already
+    # confirmed handed over (by either rule - see docs/KO_COMPLETION_STATUS.md) is protected one
+    # level up, in sync.py's build_plan(): ANY proposed change to such a project (completion_confirmed
+    # regressing to false included) is held for review instead of being applied, rather than only
+    # this one field. That is both simpler and safer than protecting fields piecemeal here.
     for f, new in payload.items():
         if f not in writable or _empty(new):
             continue
         old = existing.get(f)
-        if f == "completion_confirmed":
-            if _same(old, new):
-                continue
-            if completion_kept:
-                # The field itself is left untouched; the conflict is reported so a person can look
-                # into it (surfaced via service.py's review-queue push, same mechanism as any other
-                # conflict here).
-                conflicts.append(Conflict(f, old, new, "kept_confirmed",
-                                          "«Оформление КД: ОК» больше не обнаружено в файле; ранее "
-                                          "подтверждённое завершение проекта сохранено и не "
-                                          "переоткрывается автоматически - требуется проверка"))
-                continue
-            changes.append(FieldChange(f, old, new))
-            continue
-        if f == "work_status" and completion_kept and old == "completed" and new != "completed":
-            # Keep the dashboard's own "Статус работ" consistent with the kept completion above -
-            # never show "сдан" (completion_confirmed) next to a work_status that just reverted to
-            # "in_progress" for the very same reason.
-            conflicts.append(Conflict(f, old, new, "kept_confirmed",
-                                      "статус работ оставлен «завершено» вместе с сохранённым "
-                                      "подтверждением «Оформление КД: ОК» (см. completion_confirmed)"))
-            continue
         owner = policy.owner(f)
         if owner not in ("planning_file", "dashboard"):
             continue

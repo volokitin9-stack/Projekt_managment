@@ -180,20 +180,25 @@ def test_documentation_ok_confirms_completion_and_resync_is_idempotent(tmp_path,
     assert (again.report["counts"]["new"], again.report["counts"]["updated"]) == (0, 0)
     gac_of(projects(backend))      # still exactly one
 
-    # a later version of the SAME month's file where "ОК" is gone (removed/replaced): the department
-    # rule says a project once confirmed is never reopened automatically by a file change alone
+    # a later version of the SAME month's file where "ОК" is gone (removed/replaced) and the hours
+    # also changed: the department rule says a project once confirmed is never reopened OR silently
+    # updated at all just because the file proposes a change - the whole record is held for review
+    # instead (plan_agent/sync.py's build_plan), not only the completion field.
     v2 = tmp_path / "ok_v2.xlsx"
     _one_project_workbook(v2, ok_value=None, measurement_fact=8)
     second = agent.receive(v2, "cli", v2.name, target_month="2026-11")
     assert second.status == "Completed"
+    rep2 = {p2["project"]: p2 for p2 in second.report["projects"]}
+    assert rep2["GAC S11 Защита картера"]["change_type"] == "review"
     p2 = gac_of(projects(backend))         # still exactly one, same identity
     assert p2["id"] == p["id"]
     assert p2["completion_confirmed"] is True        # kept
     assert p2["work_status"] == "completed"          # kept, not reopened
-    assert p2["workload"]["planned_hours"]            # the unrelated hours change still applied
-    rq = requests.get(f"{backend}/api/review-queue?kind=completion_conflict").json()
-    assert rq and rq[0]["payload"]["dashboard_id"] == p["id"]
-    assert "ОК" in rq[0]["reason"] and "Оформление" in rq[0]["reason"]
+    assert p2["workload"]["actual_hours"] == p["workload"]["actual_hours"] == 5   # v2's hours (8) never applied
+    assert p2["completion_reason"] == "ko_ok" and p2["completion_detected_at"]
+    rq = requests.get(f"{backend}/api/review-queue?kind=plan_record").json()
+    hit = next(r for r in rq if r["payload"]["external_project_id"] == p["external_project_id"])
+    assert "подтверждён как сданный" in hit["reason"]
 
 
 def test_documentation_ok_completion_survives_absence_from_next_month(tmp_path, backend, make_agent):

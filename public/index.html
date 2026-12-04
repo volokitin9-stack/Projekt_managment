@@ -3109,6 +3109,13 @@
       return '<th class="sortable" data-action="eng-completed-sort" data-key="'+key+'" style="cursor:pointer;">'+escapeHtml(label)+
         (active ? (engCompletedSort.dir === 1 ? ' ▲' : ' ▼') : '')+'</th>';
     };
+    function engCompletionBadge(p){
+      if(p.completion_reason === "removed_from_next_month"){
+        var seen = p.completion_last_seen_month ? ' (последний раз в плане: '+escapeHtml(p.completion_last_seen_month)+')' : '';
+        return '<span title="Отсутствует в подтверждённом плане следующего месяца'+seen+'; дата сдачи не указана">нет в новом плане</span>';
+      }
+      return '<span title="Подтверждено отметкой «ОК» у стадии «Оформление КД»; дата сдачи в плане не указана">подтверждено (ОК)</span>';
+    }
     var rows = list.map(function(p){
       var photo = (p.images || []).filter(function(i){ return i.is_primary; })[0] || (p.images || [])[0];
       var thumb = photo ? '<div class="eng-thumb" style="width:40px;height:40px;background-image:url(\''+encodeURI(photo.url)+'\')"></div>' : '<div class="eng-thumb" style="width:40px;height:40px;"></div>';
@@ -3117,8 +3124,7 @@
         '<td>'+escapeHtml(p.make||"—")+'</td><td>'+escapeHtml(p.model||"—")+'</td><td>'+escapeHtml(p.product||"—")+'</td>' +
         '<td'+(p.engineer?'':' class="ghost"')+'>'+escapeHtml(p.engineer||"Не назначен")+'</td>' +
         '<td>'+(p.actual_completion_date ? fmtDateOnly(p.actual_completion_date)
-          : (p.completion_confirmed ? '<span title="Подтверждено отметкой «ОК» у стадии «Оформление КД»; '+
-             'дата сдачи в плане не указана">подтверждено (ОК)</span>' : '—'))+'</td>' +
+          : (p.completion_confirmed ? engCompletionBadge(p) : '—'))+'</td>' +
         '<td><span class="eng-priority-pill '+p.prio+'"><span class="dot"></span>'+ENG_PRIORITY_LABELS[p.prio]+'</span></td>' +
         '<td style="font-family:\'JetBrains Mono\',monospace;font-size:11px;">'+escapeHtml(p.article_number || p.project_id)+'</td>' +
       '</tr>';
@@ -3127,7 +3133,7 @@
       '<div class="eng-form-row" style="margin-bottom:8px;"><input class="eng-input" id="engCompletedSearchInput" style="flex:1 1 220px;" placeholder="Поиск по марке, модели, продукту, инженеру, артикулу…" value="'+escapeHtml(engCompletedSearch)+'"></div>' +
       (list.length ? '<table class="eng-table"><tr><th></th>'+head("make","Марка")+head("model","Модель")+head("product","Продукт")+
         head("engineer","Инженер")+head("actual_completion_date","Дата сдачи")+head("priority","Приоритет")+'<th>Идентификатор</th></tr>'+rows+'</table>'
-        : '<div class="eng-empty">Сданных проектов нет'+(engCompletedSearch?' по этому запросу':' — они появятся здесь по мере того, как в плане будет указана дата сдачи или отметка «ОК» у стадии «Оформление КД»')+'.</div>') +
+        : '<div class="eng-empty">Сданных проектов нет'+(engCompletedSearch?' по этому запросу':' — они появятся здесь по мере того, как в плане будет указана дата сдачи, отметка «ОК» у стадии «Оформление КД», или проект пропадёт из подтверждённого плана следующего месяца')+'.</div>') +
     '</div>';
   }
 

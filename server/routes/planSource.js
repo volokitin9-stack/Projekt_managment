@@ -8,6 +8,7 @@ const express = require("express");
 const monitor = require("../planSource/monitor");
 const scheduler = require("../planSource/scheduler");
 const { getPython } = require("../pythonResolver");
+const completionRules = require("../completionRules");
 
 // In remote_agent mode the Excel file is read and the plan_agent CLI runs entirely on the Windows
 // laptop (server/agentJobs.js / server/routes/agentJobs.js) - this server never spawns Python at
@@ -122,6 +123,29 @@ router.post("/auto-sync", (req, res) => {
   }
   monitor.setAutoSync(req.body.enabled);
   res.json(fullStatus());
+});
+
+// ---- Rule B of the KO completion policy: "removed from the next confirmed month's plan" ----
+// Read-only preview, then an explicit apply of only the ids a person picks from it - see
+// server/completionRules.js's own header comment and docs/KO_COMPLETION_STATUS.md. Works entirely
+// from already-synced data (no Excel re-read, no Windows agent) - safe to call at any time,
+// including to retroactively pick up months synced before this existed.
+router.get("/completion-review", (req, res) => {
+  res.json(completionRules.preview());
+});
+
+// POST /api/plan-source/completion-apply {project_ids: [...], confirm: true}
+// Writes completion only for the given ids, each re-validated against a fresh preview right before
+// writing (see completionRules.apply()) - never a blind "apply everything that was eligible a
+// moment ago".
+router.post("/completion-apply", (req, res) => {
+  const b = req.body || {};
+  if (b.confirm !== true || !Array.isArray(b.project_ids) || !b.project_ids.length) {
+    return res.status(400).json({ error: 'Требуется {"project_ids": ["...", ...], "confirm": true}' });
+  }
+  const actor = (req.body && req.body.actor) || null;
+  const result = completionRules.apply(b.project_ids, { actor });
+  res.json(result);
 });
 
 // Test hooks: only with PLAN_SCHEDULER_TEST_HOOKS=1 (automated tests); absent in normal operation.
