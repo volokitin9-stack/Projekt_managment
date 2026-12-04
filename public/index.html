@@ -3227,6 +3227,13 @@
   var engCompletionSelComplete = {}, engCompletionSelReview = {};
   var engCompletionReviewedAck = false;
   function loadCompletionReview(){
+    // renderEngSubviewLists() skips re-rendering #engImportView while focus is still inside it
+    // (so typing in the search/filter inputs elsewhere in this same view isn't disrupted by an
+    // unrelated refresh) - but the clicked button is ITSELF inside that container and keeps focus
+    // for as long as this request is in flight, which would otherwise silently suppress both the
+    // "Загрузка…" state and the real result once the response arrives. Blurring it first (same
+    // pattern engSourceAction() already uses for its own buttons) clears that before each render.
+    document.activeElement && document.activeElement.blur();
     engCompletionLoading = true;
     engCompletionBusy = "Загрузка…";
     renderEngSubviewLists();
@@ -3236,7 +3243,11 @@
     return apiFetch("/api/plan-source/completion-review")
       .then(function(r){ engCompletion = r; engCompletionBusy = ""; })
       .catch(function(err){ engCompletionBusy = "Ошибка: "+err.message; })
-      .then(function(){ engCompletionLoading = false; renderEngSubviewLists(); });
+      .then(function(){
+        engCompletionLoading = false;
+        document.activeElement && document.activeElement.blur();
+        renderEngSubviewLists();
+      });
   }
   function engCompletionFilterRow(p){
     if(engCompletionSearch){
@@ -3522,14 +3533,21 @@
       if(!window.confirm("Подтвердить сдачу "+ids.length+" проект(ов)? Они будут помечены сданными и попадут в раздел «Сданные».")) return;
       engCompletionLoading = true;
       engCompletionBusy = "Подтверждение…";
+      document.activeElement && document.activeElement.blur();
       renderEngSubviewLists();
       apiFetch("/api/plan-source/completion-apply", { method:"POST", body:{ project_ids: ids, confirm: true, actor: (currentUsername || "dashboard_user") } })
         .then(function(res){
           engCompletionSelComplete = {};
-          engCompletionBusy = "Готово: "+res.applied.length+" подтверждено"+(res.skipped.length ? (", пропущено "+res.skipped.length+" (устарело)") : "");
-          return Promise.all([loadCompletionReview(), loadEngProjects()]);
+          var doneMsg = "Готово: "+res.applied.length+" подтверждено"+(res.skipped.length ? (", пропущено "+res.skipped.length+" (устарело)") : "");
+          // loadCompletionReview() sets its own busy text ("Загрузка…", then "") while it reloads -
+          // restore the actual result message once it (and the board refresh) are done, or it would
+          // be overwritten before anyone sees it.
+          return Promise.all([loadCompletionReview(), loadEngProjects()]).then(function(){
+            engCompletionBusy = doneMsg;
+            renderEngSubviewLists();
+          });
         })
-        .catch(function(err){ engCompletionLoading = false; engCompletionBusy = "Ошибка: "+err.message; renderEngSubviewLists(); });
+        .catch(function(err){ engCompletionLoading = false; engCompletionBusy = "Ошибка: "+err.message; document.activeElement && document.activeElement.blur(); renderEngSubviewLists(); });
       return;
     }
     if(act === "eng-completion-confirm"){
@@ -3544,15 +3562,19 @@
       });
       engCompletionLoading = true;
       engCompletionBusy = "Подтверждение…";
+      document.activeElement && document.activeElement.blur();
       renderEngSubviewLists();
       apiFetch("/api/plan-source/completion-confirm", { method:"POST", body:{ items: items, confirm: true, actor: (currentUsername || "dashboard_user") } })
         .then(function(res){
           engCompletionSelReview = {};
           engCompletionReviewedAck = false;
-          engCompletionBusy = "Готово: "+res.applied.length+" подтверждено"+(res.skipped.length ? (", пропущено "+res.skipped.length+" (устарело или больше не требует проверки)") : "");
-          return Promise.all([loadCompletionReview(), loadEngProjects()]);
+          var doneMsg = "Готово: "+res.applied.length+" подтверждено"+(res.skipped.length ? (", пропущено "+res.skipped.length+" (устарело или больше не требует проверки)") : "");
+          return Promise.all([loadCompletionReview(), loadEngProjects()]).then(function(){
+            engCompletionBusy = doneMsg;
+            renderEngSubviewLists();
+          });
         })
-        .catch(function(err){ engCompletionLoading = false; engCompletionBusy = "Ошибка: "+err.message; renderEngSubviewLists(); });
+        .catch(function(err){ engCompletionLoading = false; engCompletionBusy = "Ошибка: "+err.message; document.activeElement && document.activeElement.blur(); renderEngSubviewLists(); });
       return;
     }
     if(act === "eng-plan-open"){
