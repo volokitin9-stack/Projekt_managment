@@ -45,6 +45,12 @@ def apply(backend, ids, actor="tester"):
     return r.json()
 
 
+def confirm_manual(backend, items, actor="tester"):
+    r = requests.post(f"{backend}/api/plan-source/completion-confirm", json={"items": items, "confirm": True, "actor": actor})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
 def _find(items, **kw):
     return next((i for i in items if all(i.get(k) == v for k, v in kw.items())), None)
 
@@ -242,3 +248,103 @@ def test_mass_disappearance_is_flagged_not_auto_completed(tmp_path, backend, mak
     assert p["warnings"], "a 4-out-of-5 disappearance must be flagged, not silently trusted"
     assert not p["complete"]
     assert len(p["review"]) == 4
+
+
+# ------------------------------------------------------------- manual confirmation of "review" items
+# completion-apply() only ever reads from preview()'s "complete" list - it has no way to confirm a
+# "review" candidate. completion-confirm is the dedicated, separate endpoint for that (admin UI's
+# "Проверка сданных проектов" block, PR with the review-queue widget).
+
+def test_manual_confirm_accepts_a_review_candidate(tmp_path, backend, make_agent):
+    nov = tmp_path / "nov.xlsx"
+    dec = tmp_path / "dec.xlsx"
+    _month_workbook(nov, "Ноябрь", [
+        make_fixtures._task("Петров", "CIS", "ЗК", 1, "WEY", "V9X", "Защита пневмокомпрессора",
+                            "Разработать", "Разработка", "Разработка"),
+    ])
+    _month_workbook(dec, "Декабрь", [
+        make_fixtures._task("Петров", "CIS", "ЗК", 1, "WEY", "V9X Pro", "Защита пневмокомпрессора",
+                            "Разработать", "Разработка", "Разработка"),
+    ])
+    agent = make_agent(backend)
+    _sync_month(agent, backend, nov, "2026-11", "nov.xlsx")
+    wey = next(p for p in projects(backend) if p["vehicle_model"] == "V9X")
+    _sync_month(agent, backend, dec, "2026-12", "dec.xlsx")
+
+    # completion-apply must refuse it - it is a "review" candidate, not "complete"
+    r = apply(backend, [wey["id"]])
+    assert r["skipped"] == [wey["id"]] and not r["applied"]
+
+    p = preview(backend)
+    hit = _find(p["review"], project_id=wey["id"])
+    assert hit
+
+    # an administrator looks at it and explicitly confirms it anyway, with the version they last saw
+    result = confirm_manual(backend, [{"project_id": wey["id"], "expected_version": hit["version"]}], actor="admin1")
+    assert result["applied"] and result["applied"][0]["project_id"] == wey["id"]
+    assert result["applied"][0]["confirmed_by"] == "admin1"
+    wey2 = next(p for p in projects(backend) if p["id"] == wey["id"])
+    assert wey2["completion_confirmed"] is True
+    assert not wey2.get("actual_completion_date")               # never fabricated
+
+    history = requests.get(f"{backend}/api/projects/{wey['id']}/history").json()
+    hit_hist = next(h for h in history if h["action"] == "updated:completion_confirmed")
+    assert hit_hist["source"] == "manual" and hit_hist["actor"] == "admin1"
+
+    rq = requests.get(f"{backend}/api/review-queue?kind=completion_event&all=1").json()
+    ev = next(r for r in rq if r["payload"]["project_id"] == wey["id"])
+    assert ev["payload"]["manual"] is True and ev["payload"]["confirmed_by"] == "admin1"
+
+
+def test_manual_confirm_rejects_stale_version(tmp_path, backend, make_agent):
+    nov = tmp_path / "nov.xlsx"
+    dec = tmp_path / "dec.xlsx"
+    _month_workbook(nov, "Ноябрь", [
+        make_fixtures._task("Петров", "CIS", "ЗК", 1, "WEY", "V9X", "Защита пневмокомпрессора",
+                            "Разработать", "Разработка", "Разработка"),
+    ])
+    _month_workbook(dec, "Декабрь", [
+        make_fixtures._task("Петров", "CIS", "ЗК", 1, "WEY", "V9X Pro", "Защита пневмокомпрессора",
+                            "Разработать", "Разработка", "Разработка"),
+    ])
+    agent = make_agent(backend)
+    _sync_month(agent, backend, nov, "2026-11", "nov.xlsx")
+    wey = next(p for p in projects(backend) if p["vehicle_model"] == "V9X")
+    _sync_month(agent, backend, dec, "2026-12", "dec.xlsx")
+
+    # the admin's screen is stale: pass an expected_version one behind the real one
+    stale_version = next(p for p in projects(backend) if p["id"] == wey["id"])["version"] - 1
+    result = confirm_manual(backend, [{"project_id": wey["id"], "expected_version": stale_version}])
+    assert result["skipped"] and result["skipped"][0]["reason"] == "stale_version"
+    assert not result["applied"]
+    wey_after = next(p for p in projects(backend) if p["id"] == wey["id"])
+    assert not wey_after.get("completion_confirmed")
+
+
+def test_manual_confirm_rejects_a_project_no_longer_a_candidate(tmp_path, backend, make_agent):
+    nov = tmp_path / "nov.xlsx"
+    dec = tmp_path / "dec.xlsx"
+    _month_workbook(nov, "Ноябрь", [
+        make_fixtures._task("Петров", "CIS", "ЗК", 1, "WEY", "V9X", "Защита пневмокомпрессора",
+                            "Разработать", "Разработка", "Разработка"),
+    ])
+    _month_workbook(dec, "Декабрь", [
+        make_fixtures._task("Сидоров", "CIS", "ЗК", 1, "Chery", "Tiggo 4", "Защита картера",
+                            "Разработать", "Разработка", "Разработка"),
+    ])
+    agent = make_agent(backend)
+    _sync_month(agent, backend, nov, "2026-11", "nov.xlsx")
+    wey = next(p for p in projects(backend) if p["manufacturer"] == "WEY")
+    _sync_month(agent, backend, dec, "2026-12", "dec.xlsx")
+
+    # WEY V9X is genuinely gone (the "complete" list, not "review") - completion-confirm still
+    # accepts it (an admin may prefer the explicit path for anything), but an ID that is in neither
+    # list at all must be refused outright
+    result = confirm_manual(backend, [{"project_id": "00000000-0000-0000-0000-000000000000"}])
+    assert result["skipped"] and result["skipped"][0]["reason"] == "not_a_candidate"
+    assert not result["applied"]
+
+    # once genuinely applied via the normal "complete" path, confirming it again manually is also refused
+    apply(backend, [wey["id"]])
+    result2 = confirm_manual(backend, [{"project_id": wey["id"]}])
+    assert result2["skipped"] and result2["skipped"][0]["reason"] == "not_a_candidate"

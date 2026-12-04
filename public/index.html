@@ -3209,6 +3209,92 @@
     }
     return html + '</div>';
   }
+
+  // ---- "Проверка сданных проектов" (completion-review / completion-apply / completion-confirm) ----
+  var engCompletion = null;         // last GET /api/plan-source/completion-review response, or null (not loaded)
+  var engCompletionBusy = "";
+  var engCompletionSearch = "", engCompletionMake = "", engCompletionProduct = "";
+  var engCompletionSelComplete = {}, engCompletionSelReview = {};
+  var engCompletionReviewedAck = false;
+  function loadCompletionReview(){
+    engCompletionBusy = "Загрузка…";
+    renderEngSubviewLists();
+    return apiFetch("/api/plan-source/completion-review")
+      .then(function(r){ engCompletion = r; engCompletionBusy = ""; })
+      .catch(function(err){ engCompletionBusy = "Ошибка: "+err.message; })
+      .then(renderEngSubviewLists);
+  }
+  function engCompletionFilterRow(p){
+    if(engCompletionSearch){
+      var hay = ((p.project_name||"")+" "+(p.manufacturer||"")+" "+(p.vehicle_model||"")+" "+(p.product_type||"")).toLowerCase();
+      if(hay.indexOf(engCompletionSearch.toLowerCase()) === -1) return false;
+    }
+    if(engCompletionMake && (p.manufacturer||"") !== engCompletionMake) return false;
+    if(engCompletionProduct && (p.product_type||"") !== engCompletionProduct) return false;
+    return true;
+  }
+  var ENG_COMPLETION_STATUS_LABEL = { completed:"завершено", in_progress:"в работе", not_started:"не начато",
+    on_hold:"приостановлено", cancelled:"отменено" };
+  function engCompletionRowHtml(p, listKind){
+    var sel = listKind === "review" ? engCompletionSelReview : engCompletionSelComplete;
+    var statusLabel = ENG_COMPLETION_STATUS_LABEL[p.work_status] || p.work_status || "—";
+    return '<tr>' +
+      '<td><input type="checkbox" class="eng-completion-check" data-list="'+listKind+'" data-id="'+escapeHtml(p.project_id)+'" data-version="'+p.version+'"'+(sel[p.project_id]?' checked':'')+'></td>' +
+      '<td>'+escapeHtml((p.manufacturer||"—")+" "+(p.vehicle_model||""))+'</td>' +
+      '<td>'+escapeHtml(p.product_type||"—")+'</td>' +
+      '<td>'+escapeHtml(p.last_seen_month||"—")+'</td>' +
+      '<td>'+escapeHtml(p.missing_from_month||"—")+'</td>' +
+      '<td style="font-size:11.5px;">'+escapeHtml(p.reason||"")+'</td>' +
+      '<td>'+escapeHtml(statusLabel)+'</td>' +
+    '</tr>';
+  }
+  function engCompletionReviewHtml(){
+    if(!engCompletion){
+      return '<div class="eng-panel"><h3>Проверка сданных проектов</h3>' +
+        '<div class="eng-form-row"><button type="button" class="btn" data-action="eng-completion-load">Проверить сданные по плану</button>' +
+        '<span style="font-size:12px;">'+escapeHtml(engCompletionBusy)+'</span></div>' +
+        '<div style="font-size:11.5px;color:var(--ink-faint);margin-top:6px;">Ничего не меняет — только читает уже синхронизированные данные (отметки «ОК» и сравнение подтверждённых месячных планов).</div>' +
+      '</div>';
+    }
+    var c = engCompletion;
+    var complete = c.complete.filter(engCompletionFilterRow);
+    var review = c.review.filter(engCompletionFilterRow);
+    var moved = c.moved.filter(engCompletionFilterRow);
+    var makes = Array.from(new Set(c.complete.concat(c.review).map(function(p){ return p.manufacturer; }).filter(Boolean))).sort();
+    var products = Array.from(new Set(c.complete.concat(c.review).map(function(p){ return p.product_type; }).filter(Boolean))).sort();
+    var nSelComplete = Object.keys(engCompletionSelComplete).filter(function(k){ return engCompletionSelComplete[k]; }).length;
+    var nSelReview = Object.keys(engCompletionSelReview).filter(function(k){ return engCompletionSelReview[k]; }).length;
+    var head = '<tr><th></th><th>Проект</th><th>Изделие</th><th>Последний месяц в плане</th><th>Месяц отсутствия</th><th>Причина проверки</th><th>Текущий статус</th></tr>';
+    var html = '<div class="eng-panel"><h3>Проверка сданных проектов</h3>' +
+      '<div style="font-size:11.5px;color:var(--ink-faint);margin-bottom:8px;">Подтверждённые месяцы: '+escapeHtml((c.confirmed_months||[]).join(", ")||"—")+
+      (c.warnings && c.warnings.length ? '<div class="eng-status warn" style="margin-top:4px;">'+c.warnings.map(escapeHtml).join("<br>")+'</div>' : '')+'</div>' +
+      '<div class="eng-form-row" style="margin-bottom:8px;">' +
+      '<input class="eng-input" id="engCompletionSearchInput" style="flex:1 1 200px;" placeholder="Поиск по проекту…" value="'+escapeHtml(engCompletionSearch)+'">' +
+      '<select class="eng-input" id="engCompletionMakeFilter"><option value="">Марка: все</option>'+makes.map(function(m){ return '<option value="'+escapeHtml(m)+'"'+(m===engCompletionMake?' selected':'')+'>'+escapeHtml(m)+'</option>'; }).join("")+'</select>' +
+      '<select class="eng-input" id="engCompletionProductFilter"><option value="">Изделие: все</option>'+products.map(function(m){ return '<option value="'+escapeHtml(m)+'"'+(m===engCompletionProduct?' selected':'')+'>'+escapeHtml(m)+'</option>'; }).join("")+'</select>' +
+      '<button type="button" class="eng-mini-btn" data-action="eng-completion-load">Обновить</button>' +
+      '<span style="font-size:12px;">'+escapeHtml(engCompletionBusy)+'</span></div>' +
+
+      '<h4 style="margin:10px 0 4px;">Готовы к сдаче ('+complete.length+')</h4>' +
+      (complete.length ? '<table class="eng-table">'+head+complete.map(function(p){ return engCompletionRowHtml(p, "complete"); }).join("")+'</table>' +
+        '<div class="eng-form-row" style="margin-top:8px;"><button type="button" class="btn primary" data-action="eng-completion-apply" '+(nSelComplete?'':'disabled')+'>Подтвердить сдачу выбранных ('+nSelComplete+')</button></div>'
+        : '<div class="eng-empty">Нет проектов, готовых к автоматической сдаче.</div>') +
+
+      '<h4 style="margin:14px 0 4px;">Требуют проверки ('+review.length+')</h4>' +
+      (review.length ? '<table class="eng-table">'+head+review.map(function(p){ return engCompletionRowHtml(p, "review"); }).join("")+'</table>' +
+        '<div class="eng-form-row" style="margin-top:8px;align-items:center;">' +
+        '<label style="font-size:12px;display:flex;align-items:center;gap:6px;"><input type="checkbox" id="engCompletionAckCheck"'+(engCompletionReviewedAck?' checked':'')+'> Я проверил(а) выбранные проекты вручную</label>' +
+        '<button type="button" class="btn primary" data-action="eng-completion-confirm" '+(nSelReview && engCompletionReviewedAck?'':'disabled')+'>Подтвердить сдачу проверенных ('+nSelReview+')</button></div>'
+        : '<div class="eng-empty">Нет проектов, требующих ручной проверки.</div>') +
+
+      '<h4 style="margin:14px 0 4px;">Перенесены, не сданы ('+moved.length+')</h4>' +
+      (moved.length ? '<table class="eng-table"><tr><th>Проект</th><th>Изделие</th><th>Последний месяц</th><th>Куда перенесён</th></tr>' +
+        moved.map(function(p){ return '<tr><td>'+escapeHtml((p.manufacturer||"")+" "+(p.vehicle_model||""))+'</td><td>'+escapeHtml(p.product_type||"—")+'</td>'+
+          '<td>'+escapeHtml(p.last_seen_month||"—")+'</td><td>категория «'+escapeHtml(ENG_CATEGORY_LABELS[p.found_as_category]||p.found_as_category)+'»</td></tr>'; }).join("") + '</table>'
+        : '<div class="eng-empty">Нет перенесённых проектов.</div>') +
+    '</div>';
+    return html;
+  }
   var engImportResult = null;
   function engImportHtml(){
     var now = new Date();
@@ -3246,7 +3332,7 @@
     var hist = engImports.length ? '<div class="eng-panel"><h3>Последние загрузки</h3><table class="eng-table"><tr><th>Файл</th><th>Месяц</th><th>Статус</th><th>Загружен</th><th></th></tr>' +
       engImports.map(function(i){ return '<tr><td>'+escapeHtml(i.original_name||"")+'</td><td>'+escapeHtml(i.plan_month||"")+'</td><td>'+escapeHtml(ENG_IMPORT_STATUS[i.status]||i.status)+'</td><td>'+fmtTs(i.uploaded_at)+'</td>' +
         '<td><button type="button" class="eng-mini-btn" data-action="eng-plan-open" data-id="'+i.id+'">Открыть</button></td></tr>'; }).join("") + '</table></div>' : '';
-    return engSourceHtml() + form + res + hist;
+    return engSourceHtml() + engCompletionReviewHtml() + form + res + hist;
   }
   function loadImports(){
     return Promise.all([
@@ -3400,6 +3486,47 @@
       engSourceAction(btn, "/api/plan-source/auto-sync", { enabled:en, confirm:true }, "");
       return;
     }
+    if(act === "eng-completion-load"){
+      loadCompletionReview();
+      return;
+    }
+    if(act === "eng-completion-apply"){
+      var ids = Object.keys(engCompletionSelComplete).filter(function(k){ return engCompletionSelComplete[k]; });
+      if(!ids.length) return;
+      if(!window.confirm("Подтвердить сдачу "+ids.length+" проект(ов)? Они будут помечены сданными и попадут в раздел «Сданные».")) return;
+      engCompletionBusy = "Подтверждение…";
+      renderEngSubviewLists();
+      apiFetch("/api/plan-source/completion-apply", { method:"POST", body:{ project_ids: ids, confirm: true, actor: (currentUsername || "dashboard_user") } })
+        .then(function(res){
+          engCompletionSelComplete = {};
+          engCompletionBusy = "Готово: "+res.applied.length+" подтверждено"+(res.skipped.length ? (", пропущено "+res.skipped.length+" (устарело)") : "");
+          return Promise.all([loadCompletionReview(), loadEngProjects()]);
+        })
+        .catch(function(err){ engCompletionBusy = "Ошибка: "+err.message; renderEngSubviewLists(); });
+      return;
+    }
+    if(act === "eng-completion-confirm"){
+      if(!engCompletionReviewedAck) return;
+      var revIds = Object.keys(engCompletionSelReview).filter(function(k){ return engCompletionSelReview[k]; });
+      if(!revIds.length) return;
+      if(!window.confirm("Подтвердить сдачу "+revIds.length+" проверенных вручную проект(ов)?\nЭто ручное решение администратора — автоматические правила больше не будут его менять.")) return;
+      var c = engCompletion || { review: [] };
+      var items = revIds.map(function(id){
+        var row = c.review.filter(function(x){ return x.project_id === id; })[0];
+        return { project_id: id, expected_version: row ? row.version : null };
+      });
+      engCompletionBusy = "Подтверждение…";
+      renderEngSubviewLists();
+      apiFetch("/api/plan-source/completion-confirm", { method:"POST", body:{ items: items, confirm: true, actor: (currentUsername || "dashboard_user") } })
+        .then(function(res){
+          engCompletionSelReview = {};
+          engCompletionReviewedAck = false;
+          engCompletionBusy = "Готово: "+res.applied.length+" подтверждено"+(res.skipped.length ? (", пропущено "+res.skipped.length+" (устарело или больше не требует проверки)") : "");
+          return Promise.all([loadCompletionReview(), loadEngProjects()]);
+        })
+        .catch(function(err){ engCompletionBusy = "Ошибка: "+err.message; renderEngSubviewLists(); });
+      return;
+    }
     if(act === "eng-plan-open"){
       apiFetch("/api/plan-imports/"+encodeURIComponent(btn.getAttribute("data-id"))).then(function(r){ engImportResult = r; renderEngSubviewLists(); });
       return;
@@ -3445,12 +3572,28 @@
     renderEngBoard();
   });
   document.getElementById("engView").addEventListener("change", function(e){
-    if(!e.target.classList || !e.target.classList.contains("eng-review-stage-pick")) return;
-    var stage = e.target.value;
-    if(!stage) return;
-    var pid = e.target.getAttribute("data-id");
-    apiFetch("/api/projects/"+encodeURIComponent(pid)+"/stage", { method:"POST", body:{ stage: stage } })
-      .then(loadEngProjects).catch(function(err){ showSyncNote("Этап не изменён: "+err.message); });
+    if(e.target.classList && e.target.classList.contains("eng-review-stage-pick")){
+      var stage = e.target.value;
+      if(!stage) return;
+      var pid = e.target.getAttribute("data-id");
+      apiFetch("/api/projects/"+encodeURIComponent(pid)+"/stage", { method:"POST", body:{ stage: stage } })
+        .then(loadEngProjects).catch(function(err){ showSyncNote("Этап не изменён: "+err.message); });
+      return;
+    }
+    if(e.target.classList && e.target.classList.contains("eng-completion-check")){
+      var list = e.target.getAttribute("data-list") === "review" ? engCompletionSelReview : engCompletionSelComplete;
+      var id = e.target.getAttribute("data-id");
+      if(e.target.checked) list[id] = true; else delete list[id];
+      document.getElementById("engImportView").innerHTML = engImportHtml();
+      return;
+    }
+    if(e.target.id === "engCompletionAckCheck"){
+      engCompletionReviewedAck = e.target.checked;
+      document.getElementById("engImportView").innerHTML = engImportHtml();
+      return;
+    }
+    if(e.target.id === "engCompletionMakeFilter"){ engCompletionMake = e.target.value; document.getElementById("engImportView").innerHTML = engImportHtml(); return; }
+    if(e.target.id === "engCompletionProductFilter"){ engCompletionProduct = e.target.value; document.getElementById("engImportView").innerHTML = engImportHtml(); return; }
   });
   document.getElementById("engView").addEventListener("input", function(e){
     if(e.target.id === "engCompletedSearchInput"){
@@ -3459,6 +3602,13 @@
       document.getElementById("engCompletedView").innerHTML = engCompletedTableHtml();
       var el = document.getElementById("engCompletedSearchInput");
       if(el){ el.focus(); try{ el.setSelectionRange(pos, pos); }catch(err){ /* ignore */ } }
+    }
+    if(e.target.id === "engCompletionSearchInput"){
+      engCompletionSearch = e.target.value;
+      var pos2 = e.target.selectionStart;
+      document.getElementById("engImportView").innerHTML = engImportHtml();
+      var el2 = document.getElementById("engCompletionSearchInput");
+      if(el2){ el2.focus(); try{ el2.setSelectionRange(pos2, pos2); }catch(err){ /* ignore */ } }
     }
   });
   document.getElementById("engSortSelect").addEventListener("change", function(e){
@@ -4726,10 +4876,12 @@
     if(isViewer() && activeTab !== "eng") setTab("eng");
     if(isViewer() && engSubview !== "board" && engSubview !== "completed") setEngSubview("board");
   }
+  var currentUsername = null;
   function loadWhoAmI(){
     return apiFetch("/api/whoami").then(function(who){
       currentRole = (who && who.role) || "admin";
       currentCsrfToken = (who && who.csrf_token) || null;
+      currentUsername = (who && (who.full_name || who.username)) || null;
       applyRoleGating();
       renderUserChip(who);
     }).catch(function(){ currentRole = "admin"; currentCsrfToken = null; });

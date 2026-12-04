@@ -148,6 +148,24 @@ router.post("/completion-apply", (req, res) => {
   res.json(result);
 });
 
+// POST /api/plan-source/completion-confirm {items: [{project_id, expected_version}], confirm: true}
+// The ONLY way to act on a "review" candidate (completion-apply never touches it) - an explicit,
+// separate, admin-only action, distinct in name and intent from the bulk completion-apply above.
+// Each item is re-validated against a fresh preview AND its own expected_version right before
+// writing (see completionRules.confirmManual()) - protects against a stale screen (the project
+// changed, reappeared, or was already decided since the admin last looked at the review list).
+router.post("/completion-confirm", (req, res) => {
+  const b = req.body || {};
+  if (b.confirm !== true || !Array.isArray(b.items) || !b.items.length) {
+    return res.status(400).json({ error: 'Требуется {"items": [{"project_id": "...", "expected_version": n}, ...], "confirm": true}' });
+  }
+  const bad = b.items.find((it) => !it || typeof it.project_id !== "string" || !it.project_id);
+  if (bad) return res.status(400).json({ error: 'каждый элемент "items" должен содержать "project_id"' });
+  const actor = (req.body && req.body.actor) || null;
+  const result = completionRules.confirmManual(b.items, { actor });
+  res.json(result);
+});
+
 // Test hooks: only with PLAN_SCHEDULER_TEST_HOOKS=1 (automated tests); absent in normal operation.
 if (scheduler.TEST_HOOKS) {
   router.post("/_test/clock", (req, res) => {
