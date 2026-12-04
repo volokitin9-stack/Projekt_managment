@@ -133,9 +133,20 @@ const migrationResult = { applied: [], backup: null };
   });
 })();
 
+// Bumped on every successful persist() - i.e. on every committed write, whatever it touches
+// (a sync, a manual stage move, a completion-apply/confirm, anything). A cheap, always-safe signal
+// for a caller to invalidate its own read-side cache of this data: "nothing changed" iff this number
+// is unchanged, with no risk of ever serving a stale result after a write (see completionRules.js's
+// preview() cache, which is the reason this exists - deliberately conservative over precise).
+let _writeVersion = 0;
+function writeVersion() {
+  return _writeVersion;
+}
+
 function persist() {
   state.meta.updated_at = nowIso();
   writeAtomic(FILE, JSON.stringify(state));
+  _writeVersion += 1;
 }
 
 if (loaded.created || migrationResult.applied.length) persist();
@@ -179,5 +190,6 @@ module.exports = {
   saveRunReport,
   loadRunReport,
   schemaVersion: () => state.meta.schema_version,
+  writeVersion,
   migrationResult
 };
