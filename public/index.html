@@ -452,6 +452,14 @@
   .btn.primary:hover{ filter:brightness(1.07); }
   .btn.danger{ border-color:var(--crit); color:var(--crit); }
   .btn.danger:hover{ background:var(--crit-soft); }
+  .btn:disabled, .eng-mini-btn:disabled{ opacity:.6; cursor:default; }
+
+  /* small inline loading spinner - .eng-spinner alone, or .eng-spinner-text wraps "spinner + text" */
+  .eng-spinner{ display:inline-block; width:14px; height:14px; border-radius:50%;
+    border:2px solid currentColor; border-right-color:transparent; opacity:.65;
+    animation:eng-spin .7s linear infinite; vertical-align:middle; }
+  .eng-spinner-text{ display:inline-flex; align-items:center; gap:6px; }
+  @keyframes eng-spin{ to{ transform:rotate(360deg); } }
 
   .task-del{
     position:absolute; top:10px; right:10px;
@@ -3213,16 +3221,22 @@
   // ---- "Проверка сданных проектов" (completion-review / completion-apply / completion-confirm) ----
   var engCompletion = null;         // last GET /api/plan-source/completion-review response, or null (not loaded)
   var engCompletionBusy = "";
+  var engCompletionLoading = false; // true for the whole duration of any in-flight request in this block -
+                                     // disables its buttons (both to show progress and to block double-submission)
   var engCompletionSearch = "", engCompletionMake = "", engCompletionProduct = "";
   var engCompletionSelComplete = {}, engCompletionSelReview = {};
   var engCompletionReviewedAck = false;
   function loadCompletionReview(){
+    engCompletionLoading = true;
     engCompletionBusy = "Загрузка…";
     renderEngSubviewLists();
+    // A plain fetch() - the browser's own request/rendering loop is untouched while this is in
+    // flight, so the rest of the dashboard (board, other tabs) stays fully usable; only this
+    // block's own buttons are disabled below, via engCompletionLoading.
     return apiFetch("/api/plan-source/completion-review")
       .then(function(r){ engCompletion = r; engCompletionBusy = ""; })
       .catch(function(err){ engCompletionBusy = "Ошибка: "+err.message; })
-      .then(renderEngSubviewLists);
+      .then(function(){ engCompletionLoading = false; renderEngSubviewLists(); });
   }
   function engCompletionFilterRow(p){
     if(engCompletionSearch){
@@ -3248,11 +3262,22 @@
       '<td>'+escapeHtml(statusLabel)+'</td>' +
     '</tr>';
   }
+  // Spinner + message span, shown next to a block's own action button while a request is in
+  // flight - never blocks interaction with the rest of the page (that's just the browser's
+  // normal, non-blocking fetch()), only communicates progress and visually backs the buttons'
+  // own `disabled` state (set from engCompletionLoading) against a double click/submit.
+  function engCompletionBusyHtml(){
+    if(!engCompletionLoading && !engCompletionBusy) return "";
+    return '<span class="eng-spinner-text" style="font-size:12px;">' +
+      (engCompletionLoading ? '<span class="eng-spinner"></span>' : '') +
+      escapeHtml(engCompletionBusy) + '</span>';
+  }
   function engCompletionReviewHtml(){
     if(!engCompletion){
       return '<div class="eng-panel"><h3>Проверка сданных проектов</h3>' +
-        '<div class="eng-form-row"><button type="button" class="btn" data-action="eng-completion-load">Проверить сданные по плану</button>' +
-        '<span style="font-size:12px;">'+escapeHtml(engCompletionBusy)+'</span></div>' +
+        '<div class="eng-form-row"><button type="button" class="btn" data-action="eng-completion-load" '+(engCompletionLoading?'disabled':'')+'>' +
+        (engCompletionLoading ? '<span class="eng-spinner"></span> Проверяем…' : 'Проверить сданные по плану') + '</button>' +
+        engCompletionBusyHtml() + '</div>' +
         '<div style="font-size:11.5px;color:var(--ink-faint);margin-top:6px;">Ничего не меняет — только читает уже синхронизированные данные (отметки «ОК» и сравнение подтверждённых месячных планов).</div>' +
       '</div>';
     }
@@ -3272,19 +3297,20 @@
       '<input class="eng-input" id="engCompletionSearchInput" style="flex:1 1 200px;" placeholder="Поиск по проекту…" value="'+escapeHtml(engCompletionSearch)+'">' +
       '<select class="eng-input" id="engCompletionMakeFilter"><option value="">Марка: все</option>'+makes.map(function(m){ return '<option value="'+escapeHtml(m)+'"'+(m===engCompletionMake?' selected':'')+'>'+escapeHtml(m)+'</option>'; }).join("")+'</select>' +
       '<select class="eng-input" id="engCompletionProductFilter"><option value="">Изделие: все</option>'+products.map(function(m){ return '<option value="'+escapeHtml(m)+'"'+(m===engCompletionProduct?' selected':'')+'>'+escapeHtml(m)+'</option>'; }).join("")+'</select>' +
-      '<button type="button" class="eng-mini-btn" data-action="eng-completion-load">Обновить</button>' +
-      '<span style="font-size:12px;">'+escapeHtml(engCompletionBusy)+'</span></div>' +
+      '<button type="button" class="eng-mini-btn" data-action="eng-completion-load" '+(engCompletionLoading?'disabled':'')+'>' +
+      (engCompletionLoading ? '<span class="eng-spinner"></span> Обновляем…' : 'Обновить') + '</button>' +
+      engCompletionBusyHtml() + '</div>' +
 
       '<h4 style="margin:10px 0 4px;">Готовы к сдаче ('+complete.length+')</h4>' +
       (complete.length ? '<table class="eng-table">'+head+complete.map(function(p){ return engCompletionRowHtml(p, "complete"); }).join("")+'</table>' +
-        '<div class="eng-form-row" style="margin-top:8px;"><button type="button" class="btn primary" data-action="eng-completion-apply" '+(nSelComplete?'':'disabled')+'>Подтвердить сдачу выбранных ('+nSelComplete+')</button></div>'
+        '<div class="eng-form-row" style="margin-top:8px;"><button type="button" class="btn primary" data-action="eng-completion-apply" '+(nSelComplete && !engCompletionLoading?'':'disabled')+'>Подтвердить сдачу выбранных ('+nSelComplete+')</button></div>'
         : '<div class="eng-empty">Нет проектов, готовых к автоматической сдаче.</div>') +
 
       '<h4 style="margin:14px 0 4px;">Требуют проверки ('+review.length+')</h4>' +
       (review.length ? '<table class="eng-table">'+head+review.map(function(p){ return engCompletionRowHtml(p, "review"); }).join("")+'</table>' +
         '<div class="eng-form-row" style="margin-top:8px;align-items:center;">' +
         '<label style="font-size:12px;display:flex;align-items:center;gap:6px;"><input type="checkbox" id="engCompletionAckCheck"'+(engCompletionReviewedAck?' checked':'')+'> Я проверил(а) выбранные проекты вручную</label>' +
-        '<button type="button" class="btn primary" data-action="eng-completion-confirm" '+(nSelReview && engCompletionReviewedAck?'':'disabled')+'>Подтвердить сдачу проверенных ('+nSelReview+')</button></div>'
+        '<button type="button" class="btn primary" data-action="eng-completion-confirm" '+(nSelReview && engCompletionReviewedAck && !engCompletionLoading?'':'disabled')+'>Подтвердить сдачу проверенных ('+nSelReview+')</button></div>'
         : '<div class="eng-empty">Нет проектов, требующих ручной проверки.</div>') +
 
       '<h4 style="margin:14px 0 4px;">Перенесены, не сданы ('+moved.length+')</h4>' +
@@ -3494,6 +3520,7 @@
       var ids = Object.keys(engCompletionSelComplete).filter(function(k){ return engCompletionSelComplete[k]; });
       if(!ids.length) return;
       if(!window.confirm("Подтвердить сдачу "+ids.length+" проект(ов)? Они будут помечены сданными и попадут в раздел «Сданные».")) return;
+      engCompletionLoading = true;
       engCompletionBusy = "Подтверждение…";
       renderEngSubviewLists();
       apiFetch("/api/plan-source/completion-apply", { method:"POST", body:{ project_ids: ids, confirm: true, actor: (currentUsername || "dashboard_user") } })
@@ -3502,7 +3529,7 @@
           engCompletionBusy = "Готово: "+res.applied.length+" подтверждено"+(res.skipped.length ? (", пропущено "+res.skipped.length+" (устарело)") : "");
           return Promise.all([loadCompletionReview(), loadEngProjects()]);
         })
-        .catch(function(err){ engCompletionBusy = "Ошибка: "+err.message; renderEngSubviewLists(); });
+        .catch(function(err){ engCompletionLoading = false; engCompletionBusy = "Ошибка: "+err.message; renderEngSubviewLists(); });
       return;
     }
     if(act === "eng-completion-confirm"){
@@ -3515,6 +3542,7 @@
         var row = c.review.filter(function(x){ return x.project_id === id; })[0];
         return { project_id: id, expected_version: row ? row.version : null };
       });
+      engCompletionLoading = true;
       engCompletionBusy = "Подтверждение…";
       renderEngSubviewLists();
       apiFetch("/api/plan-source/completion-confirm", { method:"POST", body:{ items: items, confirm: true, actor: (currentUsername || "dashboard_user") } })
@@ -3524,7 +3552,7 @@
           engCompletionBusy = "Готово: "+res.applied.length+" подтверждено"+(res.skipped.length ? (", пропущено "+res.skipped.length+" (устарело или больше не требует проверки)") : "");
           return Promise.all([loadCompletionReview(), loadEngProjects()]);
         })
-        .catch(function(err){ engCompletionBusy = "Ошибка: "+err.message; renderEngSubviewLists(); });
+        .catch(function(err){ engCompletionLoading = false; engCompletionBusy = "Ошибка: "+err.message; renderEngSubviewLists(); });
       return;
     }
     if(act === "eng-plan-open"){

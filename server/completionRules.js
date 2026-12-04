@@ -65,10 +65,17 @@ function confirmedPairs() {
   return pairs;
 }
 
-function activitiesByMonth(s, month) {
-  const ids = new Set();
-  s.project_activities.forEach((a) => { if (a.plan_month === month && !a.removed_from_source) ids.add(a.project_id); });
-  return ids;
+// One pass over project_activities builds every month's id set at once, instead of re-scanning the
+// whole (potentially year-spanning) activities list once per month per pair.
+function idsByMonth(s) {
+  const byMonth = new Map();
+  s.project_activities.forEach((a) => {
+    if (a.removed_from_source || !a.plan_month) return;
+    let set = byMonth.get(a.plan_month);
+    if (!set) { set = new Set(); byMonth.set(a.plan_month, set); }
+    set.add(a.project_id);
+  });
+  return byMonth;
 }
 
 function identityOf(row) {
@@ -97,6 +104,17 @@ function similarIdentity(a, b) {
 const MASS_CHANGE_MIN_COUNT = 3;
 const MASS_CHANGE_FRACTION = 0.3;
 
+// manufacturer|vehicle_model|product_type - identity key for the exact-match ("moved") lookup.
+function exactKey(identity) {
+  return `${identity.manufacturer}|${identity.vehicle_model}|${identity.product_type}`;
+}
+
+// manufacturer|product_type - identity key for the respelling/rename ("similar") lookup. Only
+// built/looked-up when both halves are non-empty, mirroring similarIdentity()'s own guard.
+function similarKey(identity) {
+  return identity.manufacturer && identity.product_type ? `${identity.manufacturer}|${identity.product_type}` : null;
+}
+
 /**
  * Read-only. For every consecutive confirmed month pair, classify each main_project present in the
  * earlier month but not the later one as: "complete" (eligible - nothing else has it), "review"
@@ -104,18 +122,30 @@ const MASS_CHANGE_FRACTION = 0.3;
  * (confidently found again under a different id/category - informational only, never an issue).
  * Projects already completion_confirmed, or whose completion_confirmed field was itself ever set
  * manually, are skipped entirely (both rules are sticky and respect a manual decision).
+ *
+ * Performance note: this used to (a) compute a normalized identity for EVERY project ever stored,
+ * whether or not it has anything to do with the month pair being compared, and (b) re-filter the
+ * entire project list and re-scan the result with .find() once per missing project, making it
+ * effectively O(missing_count x total_projects) - slow once a dashboard accumulates a few thousand
+ * historical records, even though only the handful of projects actually missing from the later
+ * month and the handful present in it ever matter. Below, identity is computed only for those two
+ * (small) sets, and each pair's "present in the later month" set is turned into O(1) lookup maps
+ * once, not re-scanned per missing project. See tests/test_completion_review_performance.py for
+ * measurements. preview() (below) additionally caches this against store.writeVersion() - the one
+ * further saving this function cannot make on its own: a repeat call with nothing written in
+ * between is free.
  */
-function preview() {
+function computePreview() {
   return store.read((s) => {
     const pairs = confirmedPairs();
     const allMonths = confirmedMonths();
-    const rows = s.projects.map((r) => Object.assign({}, r, { identity: identityOf(r) }));
+    const monthIds = idsByMonth(s);
     const result = { confirmed_months: allMonths, pairs: pairs.map(([from, to]) => ({ from, to })),
       complete: [], review: [], moved: [], warnings: [] };
     pairs.forEach(([from, to]) => {
-      const idsFrom = activitiesByMonth(s, from);
-      const idsTo = activitiesByMonth(s, to);
-      const mainFrom = rows.filter((r) => (r.record_category || "main_project") === "main_project" && idsFrom.has(r.id));
+      const idsFrom = monthIds.get(from) || new Set();
+      const idsTo = monthIds.get(to) || new Set();
+      const mainFrom = s.projects.filter((r) => (r.record_category || "main_project") === "main_project" && idsFrom.has(r.id));
       const missing = mainFrom.filter((r) => !idsTo.has(r.id) && !(r.data || {}).completion_confirmed &&
         (r.field_sources || {}).completion_confirmed !== "manual");
       if (!missing.length) return;
@@ -125,15 +155,28 @@ function preview() {
           `отсутствуют в более позднем месяце - похоже на неполный импорт, а не на массовую сдачу; ни один не ` +
           "помечен автоматически, все отправлены на проверку");
       }
+      // Built once per pair (not once per missing project, as before): every project present in the
+      // later month, indexed for O(1) exact/similar lookup instead of a per-candidate linear scan.
+      // "First occurrence wins" on a duplicate key, same as the .find() this replaces.
+      const exactIndex = new Map();
+      const similarIndex = new Map();
+      s.projects.forEach((c) => {
+        if (!idsTo.has(c.id)) return;
+        const ci = identityOf(c);
+        const ek = exactKey(ci);
+        if (!exactIndex.has(ek)) exactIndex.set(ek, Object.assign({}, c, { identity: ci }));
+        const sk = similarKey(ci);
+        if (sk && !similarIndex.has(sk)) similarIndex.set(sk, Object.assign({}, c, { identity: ci }));
+      });
       missing.forEach((r) => {
-        const candidatesInTo = rows.filter((c) => idsTo.has(c.id));
-        const movedTo = candidatesInTo.find((c) => sameIdentity(c.identity, r.identity));
+        const ri = identityOf(r);
         const d = r.data || {};
         const item = { project_id: r.id, project_name: d.project_name || null,
           manufacturer: d.manufacturer || null, vehicle_model: d.vehicle_model || null,
           product_type: d.product_type || null, last_seen_month: from, missing_from_month: to,
           // current dashboard state, for display next to the candidate - never implies a decision
           work_status: d.work_status || null, status: d.status || null, version: r.version };
+        const movedTo = exactIndex.get(exactKey(ri));
         if (movedTo) {
           result.moved.push(Object.assign({}, item, { reason_code: "moved", found_as_project_id: movedTo.id,
             found_as_category: movedTo.record_category || "main_project",
@@ -145,7 +188,8 @@ function preview() {
             reason: "часть подозрительно большого изменения - требуется проверка" }));
           return;
         }
-        const similar = candidatesInTo.find((c) => similarIdentity(c.identity, r.identity));
+        const sk = similarKey(ri);
+        const similar = sk ? similarIndex.get(sk) : null;
         if (similar) {
           result.review.push(Object.assign({}, item, { reason_code: "similar_identity", similar_project_id: similar.id,
             similar_project_name: (similar.data || {}).project_name || null,
@@ -159,6 +203,21 @@ function preview() {
     });
     return result;
   });
+}
+
+// Cached against store.writeVersion(), which is bumped on every committed write anywhere in the
+// store (see store.js) - a deliberately conservative invalidation: a sync, a manual stage change, a
+// completion-apply/confirm, or indeed any other write, all invalidate it, guaranteeing this is never
+// stale. The cached object is shared, never mutated by preview()'s own callers (apply/confirmManual
+// only ever .filter()/.map()/.concat() it into new arrays, and the HTTP route only serializes it), so
+// returning the same reference on a cache hit is safe.
+let cache = { version: -1, result: null };
+function preview() {
+  const v = store.writeVersion();
+  if (cache.result && cache.version === v) return cache.result;
+  const result = computePreview();
+  cache = { version: v, result };
+  return result;
 }
 
 /**
