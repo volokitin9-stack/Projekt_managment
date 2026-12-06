@@ -41,7 +41,15 @@ const COLLECTIONS = ["stages", "docs", "projects", "project_activities", "projec
   "task_imports",
   // read state for the КО notification bell (server/koNotificationsModel.js) - one row per
   // shturman-ko-analyst proposal id, never deleted
-  "ko_notifications"];
+  "ko_notifications",
+  // "Модельная электрика" (server/harnessModel.js): wiring-harness projects imported from the
+  // Model_Electric data snapshot (scripts/harness_import/) plus whatever is created by hand
+  // afterwards - one collection per level of the source data (project -> sheet -> connector/pin/
+  // BOM line), a shared cross-project parts catalog, and new entities the source never had
+  // (suppliers, catalog offers/prices). See docs/HARNESS_DATA_MODEL.md.
+  "harness_projects", "harness_sheets", "harness_connectors", "harness_pins", "harness_bom_items",
+  "harness_catalog", "harness_suppliers", "harness_catalog_offers", "harness_common_remarks",
+  "harness_files", "harness_history"];
 // Single-object sections (added without a format change: missing = empty).
 const OBJECTS = ["plan_source", "agent_status", "telegram_digest", "telegram_webhook", "ko_archive",
   // per-chat dialog state of the personal menu bot (server/telegram/personalBot.js)
