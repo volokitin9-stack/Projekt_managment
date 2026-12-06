@@ -45,6 +45,13 @@ function toApi(u) {
     full_name: u.full_name,
     username: u.username,
     role: u.role,
+    // A separate, per-user grant orthogonal to role (критическое требование: «Модельная
+    // электрика» доступна admin и пользователям с отдельным правом harness_access, "без
+    // изменения существующих ролей" - role stays "ko_viewer" exactly as before; this is an
+    // independent flag, not a new role value). No route grants or checks it yet in this PR - the
+    // harness module itself (and its own admin-facing on/off control) lands in a later PR - this
+    // is the underlying structure per the current request's explicit scope.
+    harness_access: !!u.harness_access,
     active: !!u.active,
     created_at: u.created_at,
     updated_at: u.updated_at,
@@ -116,7 +123,7 @@ async function create({ full_name, username, password }, actor) {
     // Критическое требование: this interface can only ever create role ko_viewer - there is no
     // input that produces anything else, which is what "не допускать создания второго
     // администратора через менеджерский интерфейс" means in this architecture (see module header).
-    role: "ko_viewer", active: true, token_version: 1,
+    role: "ko_viewer", harness_access: false, active: true, token_version: 1,
     created_at: ts, updated_at: ts, last_login_at: null,
     created_by: actor || null, disabled_at: null, disabled_by: null
   };
@@ -187,6 +194,36 @@ function setActive(id, active, actor) {
   return { user: toApi(updated) };
 }
 
+/** Live, per-request check (never baked into the session cookie like role is) - role never changes
+ *  for an existing account in this app, so caching it in the signed cookie at login time is safe,
+ *  but harness_access is an ordinary admin-togglable grant and must take effect (or stop applying)
+ *  immediately, on the very next request, exactly like a password reset or disable already do via
+ *  token_version. Admin (the DASHBOARD_USERNAME/PASSWORD identity, never a "users" row) always has
+ *  access regardless of this - callers check req.authRole === "admin" first. */
+function hasHarnessAccess(id) {
+  if (!id) return false;
+  const u = getById(id);
+  return !!(u && u.active && u.harness_access);
+}
+
+/** Admin-only grant/revoke of the harness module - independent of role (see toApi()'s comment on
+ *  harness_access above). No route calls this yet in this PR; see server/dashboardAuth.js's
+ *  requireHarnessAccess() for the matching read side. */
+function setHarnessAccess(id, granted, actor) {
+  const existing = getById(id);
+  if (!existing) return { error: "not_found" };
+  let updated;
+  store.tx((s) => {
+    const u = s.users.find((x) => x.id === id);
+    u.harness_access = !!granted;
+    u.updated_at = nowIso();
+    updated = u;
+  });
+  recordAudit({ type: granted ? "harness_access_granted" : "harness_access_revoked", actor,
+    target_user_id: id, target_username: updated.username });
+  return { user: toApi(updated) };
+}
+
 /** Defensive only: today no "users" row ever has role "admin" (the one admin identity is the
  *  DASHBOARD_USERNAME/PASSWORD env var, never a row here - see docs/USER_ACCOUNTS.md), so this is
  *  never actually reached by setActive() above in practice. Kept so the guard still holds if the
@@ -252,5 +289,6 @@ function isSessionLive(id, tokenVersion) {
 module.exports = {
   list, getById, getByUsername, create, update, resetPassword, setActive, verifyLogin,
   isSessionLive, countActiveAdmins, recentAudit, recordAudit, toApi,
-  loginAllowed, recordLoginFailure, recordLoginSuccess
+  loginAllowed, recordLoginFailure, recordLoginSuccess,
+  hasHarnessAccess, setHarnessAccess
 };

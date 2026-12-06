@@ -153,6 +153,19 @@ function requireAdminRole(req, res, next) {
   return res.status(403).json({ error: "Forbidden: administrator access required" });
 }
 
+/** Express middleware: «Модельная электрика» - открыта администратору, и (независимо от роли,
+ *  без изменения существующих ролей) пользователям с отдельным правом harness_access. Must run
+ *  after requireDashboardSession, same as requireAdminRole above. Checked live against the user
+ *  row on every request (usersModel.hasHarnessAccess()), not cached in the session cookie -
+ *  granting or revoking it must take effect on the very next request, not at the next login. Not
+ *  mounted on any route yet in this PR (the harness module's own routes land in a later PR); it
+ *  exists now so the permission's shape is settled before anything depends on it. */
+function requireHarnessAccess(req, res, next) {
+  if (req.authRole === "admin") return next();
+  if (req.authUser && usersModel.hasHarnessAccess(req.authUser.uid)) return next();
+  return res.status(403).json({ error: "Forbidden: harness module access required" });
+}
+
 /** POST /api/login { username, password } -> sets the session cookie, for either identity:
  *  - the administrator (DASHBOARD_USERNAME/PASSWORD, timing-safe comparison on both fields,
  *    unchanged from before individual accounts existed), or
@@ -221,6 +234,7 @@ function whoAmI(req, res) {
 }
 
 module.exports = {
-  configured, requireDashboardSession, requireAdminRole, requireCsrfToken, csrfToken, sessionUser, login, logout, whoAmI,
+  configured, requireDashboardSession, requireAdminRole, requireHarnessAccess, requireCsrfToken, csrfToken,
+  sessionUser, login, logout, whoAmI,
   _verify: verify, _sign: sign
 };
