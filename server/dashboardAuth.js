@@ -229,6 +229,11 @@ function whoAmI(req, res) {
     auth_required: true, authenticated: !!live, username: live ? session.u : null,
     full_name: managerRecord ? managerRecord.full_name : null,
     role: live ? (session.role || "admin") : null,
+    // «Модельная электрика»: the administrator always has it; a manager session reflects the live
+    // users-row flag (server/usersModel.js hasHarnessAccess/setHarnessAccess) - checked fresh on
+    // every whoami call, same as role/isSessionLive above, so a grant or revoke takes effect on
+    // this session's very next request, not at the next login.
+    harness_access: live ? (!session.uid || !!(managerRecord && managerRecord.harness_access)) : false,
     csrf_token: live ? csrfToken(req) : null
   });
 }

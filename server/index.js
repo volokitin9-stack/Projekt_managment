@@ -30,6 +30,7 @@ const telegramWebhookRouter = require("./routes/telegramWebhook");
 const telegramAdminRouter = require("./routes/telegramAdmin");
 const usersRouter = require("./routes/users");
 const koAgentRouter = require("./routes/koAgent");
+const harnessRouter = require("./routes/harness");
 const koDashboardRouter = require("./routes/koDashboard");
 const taskImportRouter = require("./routes/taskImport");
 const planScheduler = require("./planSource/scheduler");
@@ -87,6 +88,10 @@ app.use("/api/globals", dashboardAuth.requireAdminRole, buildDocRouter("globals"
 // mixes both. /api/stages has no mutations to gate.
 app.use("/api/projects", projectsRouter);
 app.use("/api/stages", stagesRouter);
+// "Модельная электрика" (PR 2: read-only project cards + detail) - open to the administrator and
+// to any "users" row with harness_access granted (dashboardAuth.requireHarnessAccess), independent
+// of role/ko_viewer status - see server/routes/harness.js and docs/HARNESS_DATA_MODEL.md.
+app.use("/api/harness", dashboardAuth.requireHarnessAccess, harnessRouter);
 // Everything below is an administrative workflow (review queue, plan import/source control,
 // Telegram settings, user management) - критическое требование: "Доступ к интеграциям,
 // Telegram-архиву, настройкам, импорту и управлению пользователями" and "к закрытым

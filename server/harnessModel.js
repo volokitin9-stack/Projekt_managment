@@ -347,6 +347,128 @@ function listCommonRemarks() {
   return store.read((s) => s.harness_common_remarks.map(toApi));
 }
 
+// ---------------------------------------------------------------- PR 2 read models (UI)
+// The harness import (scripts/importModelElectric.js) records drawing-level ambiguities/gaps via
+// recordReviewIssueIn() with payload.drawing_no set (source_pdf_missing, pin_without_connector) -
+// see that script. The issue *code* itself isn't a separate stored field (reviewQueueModel's row
+// shape is generic, shared with every other caller in this app), only encoded as the first segment
+// of dedupe_key ("harness:<code>:..."), so it's recovered from there rather than by widening that
+// shared model for this one caller.
+const ISSUE_CODE_RE = /^harness:([a-z0-9_]+):/;
+function issueCodeOf(reviewRow) {
+  const m = ISSUE_CODE_RE.exec(reviewRow.dedupe_key || "");
+  return m ? m[1] : "other";
+}
+// Issue codes that mean the imported data itself is incomplete/inconsistent (a missing source PDF,
+// a pin pointing at a connector that was never recorded) vs. ones that just need a human glance at
+// a catalog entry (an unmatched part number, a term-range stub) - used to colour a project's status
+// the same way a cross-section violation does (validateSheet() below), never to hide either kind.
+const CRITICAL_ISSUE_CODES = new Set(["source_pdf_missing", "pin_without_connector"]);
+
+/** One row per harness_projects entry, with aggregate counts and a traffic-light "kd" (КД =
+ *  конструкторская документация) status for the card-grid main screen (PR 2). Everything here is
+ *  derived read-only from already-stored data (pins' computed double_crimp/section_check,
+ *  review_queue's harness_import_issue items matching this project's drawing_no) - nothing new is
+ *  written. completeness is a simple, deliberately rough UI indicator (not a certified metric). */
+function summarizeProjects() {
+  return store.read((s) => {
+    const issuesByDrawing = new Map();
+    s.review_queue.filter((r) => !r.resolved && r.kind === "harness_import_issue").forEach((r) => {
+      const dn = r.payload && r.payload.drawing_no;
+      if (!dn) return;   // catalog-wide issues (e.g. part_number_not_in_catalog) aren't one project's
+      if (!issuesByDrawing.has(dn)) issuesByDrawing.set(dn, []);
+      issuesByDrawing.get(dn).push(issueCodeOf(r));
+    });
+    const sheetsByProject = new Map();
+    s.harness_sheets.forEach((sh) => {
+      if (!sheetsByProject.has(sh.data.project_id)) sheetsByProject.set(sh.data.project_id, []);
+      sheetsByProject.get(sh.data.project_id).push(sh);
+    });
+    const connectorsBySheet = new Map();
+    s.harness_connectors.forEach((c) => {
+      if (!connectorsBySheet.has(c.data.sheet_id)) connectorsBySheet.set(c.data.sheet_id, []);
+      connectorsBySheet.get(c.data.sheet_id).push(c);
+    });
+    const pinsByConnector = new Map();
+    s.harness_pins.forEach((p) => {
+      if (!pinsByConnector.has(p.data.connector_id)) pinsByConnector.set(p.data.connector_id, []);
+      pinsByConnector.get(p.data.connector_id).push(p);
+    });
+    const bomBySheet = new Map();
+    s.harness_bom_items.forEach((b) => {
+      if (!bomBySheet.has(b.data.sheet_id)) bomBySheet.set(b.data.sheet_id, []);
+      bomBySheet.get(b.data.sheet_id).push(b);
+    });
+    const filesByProject = new Map();
+    s.harness_files.forEach((f) => {
+      if (!filesByProject.has(f.data.project_id)) filesByProject.set(f.data.project_id, []);
+      filesByProject.get(f.data.project_id).push(f);
+    });
+
+    return s.harness_projects.map((proj) => {
+      const sheets = sheetsByProject.get(proj.id) || [];
+      let connectors = 0, pins = 0, bomItems = 0, doubleCrimp = 0, sectionProblem = 0;
+      sheets.forEach((sh) => {
+        const conns = connectorsBySheet.get(sh.id) || [];
+        connectors += conns.length;
+        conns.forEach((c) => {
+          (pinsByConnector.get(c.id) || []).forEach((p) => {
+            pins += 1;
+            if (p.data.double_crimp) doubleCrimp += 1;
+            if (p.data.section_check) sectionProblem += 1;
+          });
+        });
+        bomItems += (bomBySheet.get(sh.id) || []).length;
+      });
+      const codes = issuesByDrawing.get(proj.data.drawing_no) || [];
+      const errFromIssues = codes.filter((c) => CRITICAL_ISSUE_CODES.has(c)).length;
+      const warnFromIssues = codes.length - errFromIssues;
+      const errCount = sectionProblem + errFromIssues;
+      const warnCount = doubleCrimp + warnFromIssues;
+      const status = errCount > 0 ? "err" : (warnCount > 0 ? "warn" : "ok");
+      const remarksCount = errCount + warnCount;
+      const completeness = status === "ok" ? 100 : Math.max(15, 100 - remarksCount * 12);
+      return Object.assign(toApi(proj), {
+        counts: { sheets: sheets.length, connectors, pins, bom_items: bomItems,
+          files: (filesByProject.get(proj.id) || []).length },
+        kd: { status, remarks_count: remarksCount, err_count: errCount, warn_count: warnCount, completeness }
+      });
+    });
+  });
+}
+
+/** Full nested detail for one project (sheets -> connectors -> pins, BOM items, attached drawing
+ *  files, and the import-time review-queue issues for its drawing_no) - the "Открыть" drill-down on
+ *  the PR 2 main screen. Returns null if the project doesn't exist. */
+function getProjectDetail(projectId) {
+  return store.read((s) => {
+    const proj = s.harness_projects.find((r) => r.id === projectId);
+    if (!proj) return null;
+    const files = s.harness_files.filter((r) => r.data.project_id === projectId).map((f) =>
+      Object.assign(toApi(f), { url: storage.urlForStorageKey(f.data.storage_key) }));
+    const filesById = new Map(files.map((f) => [f.id, f]));
+    const linkedFileIds = new Set();
+    const sheets = s.harness_sheets.filter((r) => r.data.project_id === projectId).map((sh) => {
+      const connectors = s.harness_connectors.filter((c) => c.data.sheet_id === sh.id).map((c) =>
+        Object.assign(toApi(c), { pins: s.harness_pins.filter((p) => p.data.connector_id === c.id).map(toApi) }));
+      const bomItems = s.harness_bom_items.filter((b) => b.data.sheet_id === sh.id).map(toApi);
+      // A sheet's source PDF is linked the other way round (harness_sheets.source_pdf_file_id ->
+      // harness_files.id), never harness_files.sheet_id -> harness_sheets.id: attachFile() runs
+      // before the sheet row exists (scripts/importModelElectric.js), so sheet_id on the file row
+      // is always null by design - see that script's own comment on the ordering.
+      const sheetFile = sh.data.source_pdf_file_id ? filesById.get(sh.data.source_pdf_file_id) : null;
+      if (sheetFile) linkedFileIds.add(sheetFile.id);
+      return Object.assign(toApi(sh), { connectors, bom_items: bomItems,
+        files: sheetFile ? [sheetFile] : [] });
+    });
+    const issues = s.review_queue.filter((r) => !r.resolved && r.kind === "harness_import_issue" &&
+      r.payload && r.payload.drawing_no === proj.data.drawing_no).map((r) => ({
+      id: r.id, code: issueCodeOf(r), reason: r.reason || null, payload: clone(r.payload)
+    }));
+    return { project: toApi(proj), sheets, files_without_sheet: files.filter((f) => !linkedFileIds.has(f.id)), issues };
+  });
+}
+
 /** One row per (part_number, project) across the given set of sheets - the building block for the
  *  PR 3 "сводный BOM" (merge several projects, total need per catalog number). Kept here, not in
  *  a route, since no API exists yet in this PR; PR 3 wires this up behind an endpoint. */
@@ -375,5 +497,6 @@ module.exports = {
   attachFile, recordReviewIssue, validateSheet,
   getProjectRow, listProjects, listSheetsByProject, listConnectorsBySheet, listPinsByConnector,
   listBomItemsBySheet, getCatalogEntry, listCatalog, listCommonRemarks, aggregateBom,
+  summarizeProjects, getProjectDetail,
   MANUAL_EDITABLE
 };

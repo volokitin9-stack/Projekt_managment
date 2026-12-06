@@ -804,6 +804,25 @@
   .eng-status.ok{ color:var(--good-ink); }
   .eng-status.warn{ color:var(--warn); }
   .eng-status.err{ color:var(--crit); }
+
+  /* ---- "Модельная электрика" tab (replaces "Глобально" - see server/routes/harness.js) ---- */
+  .harness-card-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:14px; margin-top:14px; }
+  .harness-card{ background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:14px;
+    display:flex; flex-direction:column; gap:9px; cursor:pointer; text-align:left; width:100%; }
+  .harness-card:hover{ border-color:var(--accent); box-shadow:var(--shadow); }
+  .harness-thumb{ width:100%; height:92px; background:var(--surface-2); border:1px dashed var(--line); border-radius:8px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; color:var(--ink-faint); font-size:11px; }
+  .harness-card-title{ font-weight:700; font-size:13.5px; color:var(--ink); }
+  .harness-card-pn{ font-family:"JetBrains Mono",monospace; font-size:11px; color:var(--ink-soft); margin-top:-6px; }
+  .harness-card-stats{ font-size:11.5px; color:var(--ink-soft); }
+  .harness-progress{ height:6px; border-radius:999px; background:var(--surface-3); overflow:hidden; }
+  .harness-progress > span{ display:block; height:100%; background:var(--good); }
+  .harness-card-foot{ display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:2px; }
+  .harness-badge{ display:inline-flex; align-items:center; gap:4px; font-size:11px; font-weight:700; padding:2px 8px;
+    border-radius:999px; white-space:nowrap; }
+  .harness-badge.ok{ color:var(--good-ink); background:var(--good-soft); }
+  .harness-badge.warn{ color:var(--warn-ink); background:var(--warn-soft); }
+  .harness-badge.err{ color:var(--crit-ink); background:var(--crit-soft); }
   .detail-panel.wide{ width:var(--detail-wide-width, 600px); }
   .detail-resize-handle{
     position:absolute; left:-4px; top:0; width:9px; height:100%; cursor:col-resize; z-index:5;
@@ -919,7 +938,7 @@
   </div>
   <nav class="sidebar-nav">
     <button type="button" class="tab-btn active" id="tabBoardBtn" data-tab="board" title="Доска"><span class="icon" id="navIconBoard"></span><span class="label">Доска</span></button>
-    <button type="button" class="tab-btn" id="tabGlobalBtn" data-tab="global" title="Глобально"><span class="icon" id="navIconGlobal"></span><span class="label">Глобально</span></button>
+    <button type="button" class="tab-btn" id="tabHarnessBtn" data-tab="harness" title="Модельная электрика" style="display:none;"><span class="icon" id="navIconHarness"></span><span class="label">Модельная электрика</span></button>
     <button type="button" class="tab-btn" id="tabEngBtn" data-tab="eng" title="Конструкторский отдел"><span class="icon" id="navIconEng"></span><span class="label">Конструкторский отдел</span></button>
     <button type="button" class="tab-btn" id="tabIntegrationsBtn" data-tab="integrations" title="Интеграции"><span class="icon" id="navIconIntegrations"></span><span class="label">Интеграции</span></button>
     <button type="button" class="tab-btn" id="tabUsersBtn" data-tab="users" title="Пользователи" style="display:none;"><span class="icon" id="navIconUsers"></span><span class="label">Пользователи</span></button>
@@ -1130,6 +1149,20 @@
     <button type="button" class="btn primary" id="usersCreateBtn">Создать пользователя</button>
   </div>
   <div id="usersBody">Загрузка…</div>
+</div>
+
+<div id="harnessView" style="display:none;padding:14px 20px;">
+  <div class="eng-form-row" style="justify-content:space-between;">
+    <div class="eng-form-row" style="margin-bottom:0;">
+      <input type="text" class="eng-input" id="harnessSearchInput" placeholder="Поиск по чертежу или модели…" style="width:260px;">
+      <button type="button" class="filter-chip active" data-harness-status="all">Все</button>
+      <button type="button" class="filter-chip" data-harness-status="ok">Проверено</button>
+      <button type="button" class="filter-chip" data-harness-status="warn">Черновик</button>
+      <button type="button" class="filter-chip" data-harness-status="err">Есть ошибки</button>
+    </div>
+    <div style="font-size:12px;color:var(--ink-soft);" id="harnessTotalsLine"></div>
+  </div>
+  <div id="harnessGrid" class="harness-card-grid"></div>
 </div>
 
 </div><!-- /main-area -->
@@ -1415,7 +1448,7 @@
   setIcon("iconGZoomCenter","crosshair",16);
   setIcon("iconGZoomFit","maximize-2",16);
   setIcon("navIconBoard","list",15);
-  setIcon("navIconGlobal","globe",15);
+  setIcon("navIconHarness","zap",15);
   setIcon("navIconEng","tool",15);
   setIcon("navIconIntegrations","link",15);
   setIcon("navIconUsers","users",15);
@@ -1566,10 +1599,12 @@
   var globals = [];
   var serverOnline = false;
   var viewMode = "active"; // "active" | "done"
-  var activeTab = "board"; // "board" | "global" | "eng"
+  var activeTab = "board"; // "board" | "global" | "eng" | "integrations" | "users" | "harness"
   var openDetailTaskId = null;
   var openDetailGlobalId = null;
   var openDetailEngId = null;
+  var openDetailHarnessId = null;
+  var currentHarnessAccess = false;   // reflects /api/whoami's harness_access - set by loadWhoAmI()
   var collapsedQuadrants = {};
   var activeFilter = null;
   var activeGlobalFilter = null;
@@ -1740,6 +1775,7 @@
     openDetailTaskId = null;
     openDetailGlobalId = null;
     openDetailEngId = null;
+    openDetailHarnessId = null;
     engEditDraft = null;
     document.getElementById("detailPanel").classList.remove("wide");
     document.getElementById("detailPanel").classList.remove("open");
@@ -4440,15 +4476,22 @@
         var toggleBtn = u.active
           ? '<button type="button" class="eng-mini-btn" data-action="user-disable" data-id="'+u.id+'">Отключить</button>'
           : '<button type="button" class="eng-mini-btn" data-action="user-activate" data-id="'+u.id+'">Активировать</button>';
+        // «Модельная электрика»: independent of role (server/dashboardAuth.js requireHarnessAccess) -
+        // admin never needs this toggle (always has access), only managers do.
+        var harnessCell = u.role === "admin" ? '<span class="eng-status ok">всегда</span>' :
+          (u.harness_access
+            ? '<span class="eng-status ok">включён</span> <button type="button" class="eng-mini-btn" data-action="user-harness-revoke" data-id="'+u.id+'">Отключить</button>'
+            : '<span class="eng-status err">выключен</span> <button type="button" class="eng-mini-btn" data-action="user-harness-grant" data-id="'+u.id+'">Включить</button>');
         return '<tr><td>'+escapeHtml(u.full_name)+'</td><td>'+escapeHtml(u.username)+'</td>' +
           '<td>'+escapeHtml(ROLE_LABELS[u.role]||u.role)+'</td><td>'+statusPill+'</td>' +
           '<td>'+fmtLastLogin(u.last_login_at)+'</td>' +
+          '<td>'+harnessCell+'</td>' +
           '<td><button type="button" class="eng-mini-btn" data-action="user-edit" data-id="'+u.id+'">Изменить</button> ' +
           '<button type="button" class="eng-mini-btn" data-action="user-reset-password" data-id="'+u.id+'">Сбросить пароль</button> ' +
           toggleBtn + '</td></tr>';
       }).join("");
       body.innerHTML = '<div class="eng-panel"><table class="eng-table">' +
-        '<tr><th>ФИО</th><th>Логин</th><th>Роль</th><th>Статус</th><th>Последний вход</th><th>Действия</th></tr>' +
+        '<tr><th>ФИО</th><th>Логин</th><th>Роль</th><th>Статус</th><th>Последний вход</th><th>Модельная электрика</th><th>Действия</th></tr>' +
         rows + '</table></div>';
     }).catch(function(err){ body.innerHTML = '<div class="eng-empty">Не удалось загрузить список: '+escapeHtml(err.message)+'</div>'; });
   }
@@ -4516,6 +4559,10 @@
     } else if(action === "user-activate"){
       apiFetch("/api/users/"+encodeURIComponent(id)+"/activate", { method:"POST" }).then(renderUsersView)
         .catch(function(err){ window.alert("Не удалось активировать пользователя: "+err.message); });
+    } else if(action === "user-harness-grant" || action === "user-harness-revoke"){
+      apiFetch("/api/users/"+encodeURIComponent(id)+"/harness-access",
+        { method:"POST", body:{ granted: action === "user-harness-grant" } }).then(renderUsersView)
+        .catch(function(err){ window.alert("Не удалось изменить доступ к «Модельной электрике»: "+err.message); });
     }
   });
 
@@ -4595,32 +4642,176 @@
     }
   });
 
+  // ---- "Модельная электрика" (server/routes/harness.js) - card-grid main screen + detail drill-down ----
+  var harnessState = { projects: [], totals: null, q: "", status: "all", loaded: false };
+
+  function harnessSheetsWord(n){
+    var n10 = n % 10, n100 = n % 100;
+    if(n100 >= 11 && n100 <= 14) return "листов";
+    if(n10 === 1) return "лист";
+    if(n10 >= 2 && n10 <= 4) return "листа";
+    return "листов";
+  }
+  function harnessBadgeHtml(kd){
+    if(kd.status === "ok") return '<span class="harness-badge ok">Проверено</span>';
+    if(kd.status === "warn") return '<span class="harness-badge warn">Замечаний: '+kd.remarks_count+'</span>';
+    return '<span class="harness-badge err">Есть ошибки: '+kd.remarks_count+'</span>';
+  }
+  function harnessFillColor(status){
+    return status === "ok" ? "var(--good)" : (status === "warn" ? "var(--warn)" : "var(--crit)");
+  }
+  function harnessCardHtml(p){
+    var title = [p.brand, p.model].filter(Boolean).join(" ") || p.drawing_no || "Без названия";
+    return '<button type="button" class="harness-card" data-action="harness-open" data-id="'+p.id+'">' +
+      '<div class="harness-thumb">'+iconSvg("file-check",22)+'<span>PDF · '+p.counts.sheets+' '+harnessSheetsWord(p.counts.sheets)+'</span></div>' +
+      '<div class="harness-card-title">'+escapeHtml(title)+'</div>' +
+      (p.drawing_no ? '<div class="harness-card-pn">'+escapeHtml(p.drawing_no)+'</div>' : '') +
+      '<div class="harness-card-stats">'+p.counts.connectors+' разъёмов · '+p.counts.pins+' пинов · '+p.counts.bom_items+' BOM</div>' +
+      '<div class="harness-progress"><span style="width:'+p.kd.completeness+'%;background:'+harnessFillColor(p.kd.status)+';"></span></div>' +
+      '<div class="harness-card-foot">'+harnessBadgeHtml(p.kd)+'<span class="eng-mini-btn" style="pointer-events:none;">Открыть →</span></div>' +
+    '</button>';
+  }
+  function renderHarnessGrid(){
+    var grid = document.getElementById("harnessGrid");
+    if(!harnessState.loaded){ grid.innerHTML = '<div class="eng-empty">Загрузка…</div>'; return; }
+    if(!harnessState.projects.length){ grid.innerHTML = '<div class="eng-empty">Проекты не найдены.</div>'; return; }
+    grid.innerHTML = harnessState.projects.map(harnessCardHtml).join("");
+  }
+  function renderHarnessTotals(){
+    var t = harnessState.totals;
+    document.getElementById("harnessTotalsLine").textContent = t ?
+      (t.sheets+" листов · "+t.connectors+" разъёмов · "+t.pins+" пинов · "+t.bom_items+" BOM" +
+        (t.remarks ? " · "+t.remarks+" замечаний" : "")) : "";
+  }
+  function loadHarnessProjects(){
+    harnessState.loaded = false;
+    renderHarnessGrid();
+    var qs = "?status="+encodeURIComponent(harnessState.status) + (harnessState.q ? "&q="+encodeURIComponent(harnessState.q) : "");
+    return apiFetch("/api/harness/projects"+qs).then(function(res){
+      harnessState.projects = (res && res.projects) || [];
+      harnessState.totals = res ? res.totals : null;
+      harnessState.loaded = true;
+      renderHarnessGrid();
+      renderHarnessTotals();
+    }).catch(function(err){
+      harnessState.loaded = true;
+      document.getElementById("harnessGrid").innerHTML = '<div class="eng-empty">Не удалось загрузить: '+escapeHtml(err.message)+'</div>';
+    });
+  }
+  var harnessSearchTimer = null;
+  document.getElementById("harnessSearchInput").addEventListener("input", function(e){
+    clearTimeout(harnessSearchTimer);
+    var val = e.target.value;
+    harnessSearchTimer = setTimeout(function(){ harnessState.q = val.trim(); loadHarnessProjects(); }, 250);
+  });
+  document.getElementById("harnessView").addEventListener("click", function(e){
+    var chip = e.target.closest("[data-harness-status]");
+    if(chip){
+      harnessState.status = chip.getAttribute("data-harness-status");
+      Array.prototype.forEach.call(document.querySelectorAll("#harnessView [data-harness-status]"), function(b){
+        b.classList.toggle("active", b === chip);
+      });
+      loadHarnessProjects();
+      return;
+    }
+    var openBtn = e.target.closest('[data-action="harness-open"]');
+    if(openBtn) openHarnessDetail(openBtn.getAttribute("data-id"));
+  });
+
+  var HARNESS_ISSUE_LABELS = {
+    source_pdf_missing: "Исходный PDF не найден в снапшоте",
+    pin_without_connector: "Пин ссылается на несуществующий разъём",
+    part_number_not_in_catalog: "Каталожный номер не найден в каталоге",
+    term_range_without_catalog_entry: "Диапазон сечений без записи в каталоге"
+  };
+  function harnessSheetHtml(sh){
+    var connRows = sh.connectors.map(function(c){
+      return '<tr><td>'+escapeHtml(c.ref||"—")+'</td><td style="font-family:\'JetBrains Mono\',monospace;">'+escapeHtml(c.part_number||"—")+'</td>' +
+        '<td class="num">'+(c.cavities!=null?c.cavities:"—")+'</td>' +
+        '<td style="font-family:\'JetBrains Mono\',monospace;">'+escapeHtml(c.terminal_part_number||"—")+'</td>' +
+        '<td class="num">'+c.pins.length+'</td></tr>';
+    }).join("") || '<tr><td colspan="5" class="ghost">Разъёмы не найдены.</td></tr>';
+    var bomRows = sh.bom_items.map(function(b){
+      return '<tr><td class="num">'+escapeHtml(b.position||"")+'</td><td>'+escapeHtml(b.description||"—")+'</td>' +
+        '<td style="font-family:\'JetBrains Mono\',monospace;">'+escapeHtml(b.part_number||"—")+'</td>' +
+        '<td class="num">'+(b.quantity!=null?b.quantity:"")+'</td><td>'+escapeHtml(b.unit||"")+'</td></tr>';
+    }).join("") || '<tr><td colspan="5" class="ghost">BOM-позиции не найдены.</td></tr>';
+    var pinIssues = [];
+    sh.connectors.forEach(function(c){
+      c.pins.forEach(function(p){
+        if(p.section_check) pinIssues.push(escapeHtml(c.ref||"")+' / конт. '+escapeHtml(p.cavity||"")+': '+escapeHtml(p.section_check));
+        else if(p.double_crimp) pinIssues.push(escapeHtml(c.ref||"")+' / конт. '+escapeHtml(p.cavity||"")+': двойной обжим в одной клетке');
+      });
+    });
+    var filesHtml = (sh.files||[]).map(function(f){
+      return '<a href="'+escapeHtml(f.url)+'" target="_blank" rel="noopener">'+escapeHtml(f.original_filename||"файл")+'</a>';
+    }).join(", ");
+    return '<div class="eng-panel"><h3>Лист '+escapeHtml(sh.sheet_label||"")+(sh.description?(' — '+escapeHtml(sh.description)):'')+'</h3>' +
+      (filesHtml ? '<div style="font-size:12px;margin-bottom:10px;">Чертежи: '+filesHtml+'</div>' : '<div class="eng-empty">Исходный PDF не найден в снапшоте.</div>') +
+      '<table class="eng-table"><tr><th>Ref</th><th>Каталожный №</th><th>Конт.</th><th>Терминал</th><th>Пинов</th></tr>'+connRows+'</table></div>' +
+      '<div class="eng-panel"><h3>BOM</h3><table class="eng-table"><tr><th>Поз.</th><th>Описание</th><th>Каталожный №</th><th>Кол-во</th><th>Ед.</th></tr>'+bomRows+'</table></div>' +
+      (pinIssues.length ? '<div class="eng-panel"><h3>Замечания по сечению</h3>' +
+        pinIssues.map(function(t){ return '<div class="meta-row"><span class="v overdue">'+t+'</span></div>'; }).join("") + '</div>' : '');
+  }
+  function renderHarnessDetailBody(detail){
+    var p = detail.project;
+    document.getElementById("treeDetailEyebrow").textContent = p.drawing_no || "Жгут";
+    var title = [p.brand, p.model].filter(Boolean).join(" ") || p.drawing_no || "Без названия";
+    var issuesHtml = detail.issues.length ? detail.issues.map(function(i){
+      return '<div class="meta-row"><span class="k">'+escapeHtml(i.code)+'</span>' +
+        '<span class="v overdue">'+escapeHtml(HARNESS_ISSUE_LABELS[i.code]||i.code)+(i.reason?(' — '+escapeHtml(i.reason)):'')+'</span></div>';
+    }).join("") : '<div class="eng-empty">Замечаний по импорту нет.</div>';
+    var html = '<div class="task-head"><div class="task-title">'+escapeHtml(title)+'</div></div>' +
+      '<div class="meta-row"><span class="k">Чертёж №</span><span class="v">'+escapeHtml(p.drawing_no||"—")+'</span></div>' +
+      '<div class="meta-row"><span class="k">Листов</span><span class="v">'+detail.sheets.length+'</span></div>' +
+      '<div class="eng-panel"><h3>Замечания по импорту</h3>'+issuesHtml+'</div>' +
+      detail.sheets.map(harnessSheetHtml).join("");
+    document.getElementById("treeDetailBody").innerHTML = html;
+  }
+  function openHarnessDetail(id){
+    openDetailHarnessId = id;
+    document.getElementById("detailPanel").classList.add("wide");
+    document.getElementById("treeDetailEyebrow").textContent = "Жгут";
+    document.getElementById("treeDetailBody").innerHTML = '<div class="eng-empty">Загрузка…</div>';
+    openDetailPanel();
+    apiFetch("/api/harness/projects/"+encodeURIComponent(id)).then(function(detail){
+      if(openDetailHarnessId === id) renderHarnessDetailBody(detail);
+    }).catch(function(err){
+      if(openDetailHarnessId === id) document.getElementById("treeDetailBody").innerHTML =
+        '<div class="eng-empty">Не удалось загрузить: '+escapeHtml(err.message)+'</div>';
+    });
+  }
+
   // ---- tabs ----
   function setTab(tab){
     // Критическое требование (роль ko_viewer): only "Конструкторский отдел" - every other tab
-    // (including a direct setTab() call from old code/console) is refused for a manager session.
-    if(isViewer() && tab !== "eng") tab = "eng";
+    // (including a direct setTab() call from old code/console) is refused for a manager session -
+    // except "Модельная электрика" when this manager was separately granted harness_access
+    // (независимое от роли право, см. server/dashboardAuth.js requireHarnessAccess).
+    if(isViewer() && tab !== "eng" && !(tab === "harness" && currentHarnessAccess)) tab = "eng";
     activeTab = tab;
     document.getElementById("boardView").style.display = tab === "board" ? "" : "none";
     document.getElementById("globalView").style.display = tab === "global" ? "" : "none";
     document.getElementById("engView").style.display = tab === "eng" ? "" : "none";
     document.getElementById("integrationsView").style.display = tab === "integrations" ? "" : "none";
     document.getElementById("usersView").style.display = tab === "users" ? "" : "none";
+    document.getElementById("harnessView").style.display = tab === "harness" ? "" : "none";
     document.getElementById("tabBoardBtn").classList.toggle("active", tab === "board");
-    document.getElementById("tabGlobalBtn").classList.toggle("active", tab === "global");
+    document.getElementById("tabHarnessBtn").classList.toggle("active", tab === "harness");
     document.getElementById("tabEngBtn").classList.toggle("active", tab === "eng");
     document.getElementById("tabIntegrationsBtn").classList.toggle("active", tab === "integrations");
     document.getElementById("tabUsersBtn").classList.toggle("active", tab === "users");
-    document.getElementById("fabAdd").style.display = (tab === "eng" || tab === "integrations" || tab === "users" || isViewer()) ? "none" : "flex";
+    document.getElementById("fabAdd").style.display = (tab === "eng" || tab === "integrations" || tab === "users" || tab === "harness" || isViewer()) ? "none" : "flex";
     if(tab === "board") renderTree();
     else if(tab === "global") renderGlobalTree();
     else if(tab === "eng") renderEngBoard();
     else if(tab === "users") renderUsersView();
+    else if(tab === "harness") loadHarnessProjects();
     else { renderIntegrationsView(); renderTaskImport(); }
     setHeaderSectionLabel();
   }
   document.getElementById("tabBoardBtn").addEventListener("click", function(){ setTab("board"); });
-  document.getElementById("tabGlobalBtn").addEventListener("click", function(){ setTab("global"); });
+  document.getElementById("tabHarnessBtn").addEventListener("click", function(){ setTab("harness"); });
   document.getElementById("tabEngBtn").addEventListener("click", function(){ setTab("eng"); });
   document.getElementById("tabIntegrationsBtn").addEventListener("click", function(){ setTab("integrations"); });
   document.getElementById("tabUsersBtn").addEventListener("click", function(){ setTab("users"); });
@@ -4900,7 +5091,6 @@
   function applyRoleGating(){
     var hide = isViewer() ? "none" : "";
     document.getElementById("tabBoardBtn").style.display = hide;
-    document.getElementById("tabGlobalBtn").style.display = hide;
     document.getElementById("tabIntegrationsBtn").style.display = hide;
     document.getElementById("tabUsersBtn").style.display = (currentRole === "admin") ? "" : "none";
     // Критическое требование: "Центр уведомлений агента КО доступен только администратору" /
@@ -4923,8 +5113,14 @@
     if(updateStatus) updateStatus.style.display = hide;
     var banner = document.getElementById("engBanner");
     if(banner && isViewer()) banner.textContent = "Просмотр раздела «Конструкторский отдел» — только для чтения.";
-    if(isViewer() && activeTab !== "eng") setTab("eng");
+    if(isViewer() && activeTab !== "eng" && !(activeTab === "harness" && currentHarnessAccess)) setTab("eng");
     if(isViewer() && engSubview !== "board" && engSubview !== "completed") setEngSubview("board");
+  }
+  // "Модельная электрика" tab visibility - independent of role (admin always; a manager only once
+  // granted harness_access, server/usersModel.js setHarnessAccess()). Separate from
+  // applyRoleGating() above on purpose: that one hides/shows by role alone.
+  function applyHarnessAccessGating(){
+    document.getElementById("tabHarnessBtn").style.display = currentHarnessAccess ? "" : "none";
   }
   var currentUsername = null;
   function loadWhoAmI(){
@@ -4932,6 +5128,8 @@
       currentRole = (who && who.role) || "admin";
       currentCsrfToken = (who && who.csrf_token) || null;
       currentUsername = (who && (who.full_name || who.username)) || null;
+      currentHarnessAccess = who && who.harness_access !== undefined ? !!who.harness_access : true;
+      applyHarnessAccessGating();
       applyRoleGating();
       renderUserChip(who);
     }).catch(function(){ currentRole = "admin"; currentCsrfToken = null; });
@@ -5101,7 +5299,7 @@
   // second, closer-to-hand way to reach the same five real sections) ----
   var HEADER_SECTIONS = [
     { tab: "board", label: "Доска" },
-    { tab: "global", label: "Глобально" },
+    { tab: "harness", label: "Модельная электрика", harnessOnly: true },
     { tab: "eng", label: "Конструкторский отдел" },
     { tab: "integrations", label: "Интеграции" },
     { tab: "users", label: "Пользователи", adminOnly: true }
@@ -5110,7 +5308,8 @@
   function renderHeaderSectionMenu(){
     document.getElementById("headerSectionMenu").innerHTML = HEADER_SECTIONS
       .filter(function(s){ return !s.adminOnly || currentRole === "admin"; })
-      .filter(function(s){ return !isViewer() || s.tab === "eng"; })
+      .filter(function(s){ return !s.harnessOnly || currentHarnessAccess; })
+      .filter(function(s){ return !isViewer() || s.tab === "eng" || (s.tab === "harness" && currentHarnessAccess); })
       .map(function(s){ return '<button type="button" class="header-section-item'+(s.tab===activeTab?" active":"")+'" data-tab="'+s.tab+'">'+s.label+'</button>'; }).join("");
   }
   function setHeaderSectionLabel(){
