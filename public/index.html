@@ -1160,9 +1160,23 @@
       <button type="button" class="filter-chip" data-harness-status="warn">Черновик</button>
       <button type="button" class="filter-chip" data-harness-status="err">Есть ошибки</button>
     </div>
-    <div style="font-size:12px;color:var(--ink-soft);" id="harnessTotalsLine"></div>
+    <div style="display:flex;align-items:center;gap:12px;">
+      <span style="font-size:12px;color:var(--ink-soft);" id="harnessTotalsLine"></span>
+      <button type="button" class="btn" id="harnessImportOpenBtn" style="display:none;flex:0 0 auto;height:32px;">Импорт данных</button>
+    </div>
   </div>
   <div id="harnessGrid" class="harness-card-grid"></div>
+</div>
+
+<div class="modal-overlay" id="harnessImportModalOverlay">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="harnessImportModalTitle" style="max-width:720px;">
+    <h2 id="harnessImportModalTitle">Импорт данных Model_Electric</h2>
+    <div id="harnessImportBody"><div class="eng-empty">Загрузка предпросмотра…</div></div>
+    <div class="modal-actions">
+      <button type="button" class="btn" id="harnessImportCloseBtn">Закрыть</button>
+      <button type="button" class="btn primary" id="harnessImportApplyBtn" style="display:none;">Подтвердить и применить</button>
+    </div>
+  </div>
 </div>
 
 </div><!-- /main-area -->
@@ -4782,6 +4796,136 @@
     });
   }
 
+  // ---- "Импорт данных Model_Electric" (admin-only; server/routes/harnessImportAdmin.js) ----
+  // dry-run (preview, auto-run on open) -> review -> explicit confirm -> apply, plus a scoped
+  // rollback per run - критическое требование 2 ("механизм... с этапами dry-run -> просмотр
+  // изменений -> подтверждение").
+  var HARNESS_IMPORT_COUNT_LABELS = { projects: "Проекты", sheets: "Листы", connectors: "Разъёмы",
+    pins: "Пины", bom_items: "BOM" };
+  var harnessImportState = { preview: null, lastApply: null, runs: [] };
+
+  function harnessImportCountsRows(report){
+    return Object.keys(HARNESS_IMPORT_COUNT_LABELS).map(function(k){
+      var c = report[k];
+      return '<tr><td>'+HARNESS_IMPORT_COUNT_LABELS[k]+'</td><td class="num">'+c.created+'</td>' +
+        '<td class="num">'+c.updated+'</td><td class="num">'+c.unchanged+'</td></tr>';
+    }).join("");
+  }
+  function harnessImportIssuesHtml(report){
+    var lines = [];
+    if(report.files_missing_from_vendor.length) lines.push(
+      '<div class="meta-row"><span class="k">Нет исходного PDF</span><span class="v overdue">'+report.files_missing_from_vendor.length+'</span></div>');
+    if(report.unresolved_part_numbers.length) lines.push(
+      '<div class="meta-row"><span class="k">Неизвестный каталожный №</span><span class="v overdue">'+report.unresolved_part_numbers.length+'</span></div>');
+    lines.push('<div class="meta-row"><span class="k">Двойной обжим</span><span class="v">'+report.double_crimp_pins+'</span></div>');
+    lines.push('<div class="meta-row"><span class="k">Вне допуска сечения</span><span class="v">'+report.section_problem_pins+'</span></div>');
+    if(report.errors.length) lines.push(
+      '<div class="meta-row"><span class="k">Ошибки</span><span class="v overdue">'+report.errors.length+'</span></div>');
+    return lines.join("") || '<div class="eng-empty">Неоднозначностей и пробелов не найдено.</div>';
+  }
+  function harnessImportRunsHtml(){
+    if(!harnessImportState.runs.length) return "";
+    var rows = harnessImportState.runs.map(function(r){
+      var action = r.rolled_back ? '<span class="eng-status ok">отменён</span>' :
+        '<button type="button" class="eng-mini-btn" data-action="harness-import-rollback" data-run-id="'+escapeHtml(r.run_id)+'">Откатить</button>';
+      return '<tr><td>'+escapeHtml(fmtTz(r.at))+'</td><td>'+escapeHtml(r.actor||"—")+'</td>' +
+        '<td class="num">'+r.created+'</td><td class="num">'+r.updated+'</td><td>'+action+'</td></tr>';
+    }).join("");
+    return '<div class="eng-panel"><h3>Прошлые импорты</h3><table class="eng-table">' +
+      '<tr><th>Время</th><th>Кто</th><th>Создано</th><th>Обновлено</th><th></th></tr>'+rows+'</table></div>';
+  }
+  function renderHarnessImportModal(){
+    var body = document.getElementById("harnessImportBody");
+    var applyBtn = document.getElementById("harnessImportApplyBtn");
+    if(!harnessImportState.preview){
+      body.innerHTML = '<div class="eng-empty">Загрузка предпросмотра…</div>' + harnessImportRunsHtml();
+      applyBtn.style.display = "none";
+      return;
+    }
+    var report = harnessImportState.preview;
+    var hasErrors = report.errors.length > 0;
+    var html = '<div class="eng-panel"><h3>Будет внесено (dry-run)</h3><table class="eng-table">' +
+      '<tr><th>Сущность</th><th>Создать</th><th>Обновить</th><th>Без изменений</th></tr>' +
+      harnessImportCountsRows(report) + '</table></div>' +
+      '<div class="eng-panel"><h3>Замечания и неоднозначности</h3>' + harnessImportIssuesHtml(report) + '</div>';
+    if(harnessImportState.lastApply){
+      var ar = harnessImportState.lastApply;
+      html += '<div class="eng-panel"><h3>Применено</h3>' +
+        '<div class="meta-row"><span class="k">Резервная копия</span><span class="v">'+escapeHtml(ar.backup_file||"—")+'</span></div>' +
+        '<div class="meta-row"><span class="k">ID запуска</span><span class="v" style="font-family:\'JetBrains Mono\',monospace;font-size:11px;">'+escapeHtml(ar.import_run_id)+'</span></div>' +
+        '</div>';
+    }
+    html += harnessImportRunsHtml();
+    body.innerHTML = html;
+    applyBtn.style.display = harnessImportState.lastApply ? "none" : "";
+    applyBtn.disabled = hasErrors;
+    applyBtn.textContent = hasErrors ? "Есть ошибки — применение недоступно" : "Подтвердить и применить";
+  }
+  function loadHarnessImportRuns(){
+    return apiFetch("/api/harness/admin/import/runs").then(function(res){
+      harnessImportState.runs = (res && res.runs) || [];
+      renderHarnessImportModal();
+    }).catch(function(){});
+  }
+  function openHarnessImportModal(){
+    harnessImportState = { preview: null, lastApply: null, runs: [] };
+    document.getElementById("harnessImportModalOverlay").classList.add("open");
+    renderHarnessImportModal();
+    loadHarnessImportRuns();
+    apiFetch("/api/harness/admin/import/preview", { method: "POST", body: {} }).then(function(res){
+      harnessImportState.preview = res.report;
+      renderHarnessImportModal();
+    }).catch(function(err){
+      document.getElementById("harnessImportBody").innerHTML =
+        '<div class="eng-empty">Не удалось получить предпросмотр: '+escapeHtml(err.message)+'</div>';
+    });
+  }
+  function closeHarnessImportModal(){
+    document.getElementById("harnessImportModalOverlay").classList.remove("open");
+  }
+  function applyHarnessImport(){
+    if(!window.confirm("Применить импорт в рабочую базу? Перед записью будет создана резервная копия, действие можно будет откатить."))return;
+    var btn = document.getElementById("harnessImportApplyBtn");
+    btn.disabled = true; btn.textContent = "Применяю…";
+    apiFetch("/api/harness/admin/import/apply", { method: "POST", body: { confirm: true } }).then(function(res){
+      harnessImportState.lastApply = res;
+      renderHarnessImportModal();
+      loadHarnessImportRuns();
+      loadHarnessProjects();
+    }).catch(function(err){
+      window.alert("Не удалось применить импорт: "+err.message);
+      btn.disabled = false; btn.textContent = "Подтвердить и применить";
+    });
+  }
+  function rollbackHarnessImportRun(runId){
+    if(!window.confirm("Откатить этот импорт? Будут удалены созданные им записи (ручные правки затронуты не будут)."))return;
+    apiFetch("/api/harness/admin/import/rollback", { method: "POST", body: { run_id: runId } }).then(function(){
+      // The data just changed under it, so the dry-run table and "Применено" block above are now
+      // stale - clear them and fetch a fresh preview rather than leave a pre-rollback snapshot on
+      // screen next to a "Прошлые импорты" row that now says "отменён".
+      harnessImportState.preview = null;
+      harnessImportState.lastApply = null;
+      renderHarnessImportModal();
+      return apiFetch("/api/harness/admin/import/preview", { method: "POST", body: {} });
+    }).then(function(res){
+      harnessImportState.preview = res.report;
+      renderHarnessImportModal();
+      return loadHarnessImportRuns();
+    }).then(function(){
+      loadHarnessProjects();
+    }).catch(function(err){ window.alert("Не удалось откатить импорт: "+err.message); });
+  }
+  document.getElementById("harnessImportOpenBtn").addEventListener("click", openHarnessImportModal);
+  document.getElementById("harnessImportCloseBtn").addEventListener("click", closeHarnessImportModal);
+  document.getElementById("harnessImportModalOverlay").addEventListener("click", function(e){
+    if(e.target === this) closeHarnessImportModal();
+  });
+  document.getElementById("harnessImportApplyBtn").addEventListener("click", applyHarnessImport);
+  document.getElementById("harnessImportBody").addEventListener("click", function(e){
+    var btn = e.target.closest('[data-action="harness-import-rollback"]');
+    if(btn) rollbackHarnessImportRun(btn.getAttribute("data-run-id"));
+  });
+
   // ---- tabs ----
   function setTab(tab){
     // Критическое требование (роль ko_viewer): only "Конструкторский отдел" - every other tab
@@ -5093,6 +5237,10 @@
     document.getElementById("tabBoardBtn").style.display = hide;
     document.getElementById("tabIntegrationsBtn").style.display = hide;
     document.getElementById("tabUsersBtn").style.display = (currentRole === "admin") ? "" : "none";
+    // "Импорт данных Model_Electric" - administrator only (dashboardAuth.requireAdminRole on
+    // /api/harness/admin/import), same bar as "Пользователи" above: a manager with harness_access
+    // can browse the module but must never see or trigger the production import.
+    document.getElementById("harnessImportOpenBtn").style.display = (currentRole === "admin") ? "" : "none";
     // Критическое требование: "Центр уведомлений агента КО доступен только администратору" /
     // "Менеджеры ko_viewer не видят колокольчик и уведомления" - the bell (and its panel) simply
     // doesn't exist in the DOM for a manager session; the server additionally 403s the API itself

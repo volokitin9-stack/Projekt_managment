@@ -51,12 +51,18 @@ const MANUAL_EDITABLE = {
     "url", "notes"]
 };
 
-function pushHistory(s, entityType, entityId, action, source, actor, previousValue, newValue) {
+// run_id (optional) tags every history entry written by one admin-triggered import run (see
+// "import run / rollback" section below) so that specific run - and only that run - can later be
+// undone via rollbackImportRun(), without touching anything else: a manual edit, an earlier import
+// run, or unrelated data from any other part of the app. null for every non-import caller (manual
+// edits, future API writes), exactly as before this existed.
+function pushHistory(s, entityType, entityId, action, source, actor, previousValue, newValue, runId) {
   s.harness_history.push({
     id: uuidv4(), entity_type: entityType, entity_id: entityId, action,
     source: source || null, actor: actor || null,
     previous_value: previousValue === undefined ? null : clone(previousValue),
     new_value: newValue === undefined ? null : clone(newValue),
+    run_id: runId || null,
     at: nowIso()
   });
 }
@@ -67,7 +73,7 @@ function pushHistory(s, entityType, entityId, action, source, actor, previousVal
  * actually changed (skipping any field a person has manually edited since, unless this call is
  * itself the manual edit - source === "manual"). Returns {row, created, changed}.
  */
-function upsertRow(s, collection, matchFn, incoming, { source = "import", actor = null } = {}) {
+function upsertRow(s, collection, matchFn, incoming, { source = "import", actor = null, runId = null } = {}) {
   const coll = s[collection];
   const existing = coll.find(matchFn);
   const ts = nowIso();
@@ -77,7 +83,7 @@ function upsertRow(s, collection, matchFn, incoming, { source = "import", actor 
     Object.keys(data).forEach((k) => { fieldSources[k] = source; });
     const row = { id: uuidv4(), version: 1, data, field_sources: fieldSources, created_at: ts, updated_at: ts };
     coll.push(row);
-    pushHistory(s, collection, row.id, "created", source, actor, null, data);
+    pushHistory(s, collection, row.id, "created", source, actor, null, data, runId);
     return { row, created: true, changed: true };
   }
   const changes = [];
@@ -94,7 +100,7 @@ function upsertRow(s, collection, matchFn, incoming, { source = "import", actor 
   if (changes.length) {
     existing.version += 1;
     existing.updated_at = ts;
-    changes.forEach(([k, prev, next]) => pushHistory(s, collection, existing.id, `updated:${k}`, source, actor, prev, next));
+    changes.forEach(([k, prev, next]) => pushHistory(s, collection, existing.id, `updated:${k}`, source, actor, prev, next, runId));
   }
   return { row: existing, created: false, changed: changes.length > 0 };
 }
@@ -106,10 +112,20 @@ function toApi(row) {
 
 // ---------------------------------------------------------------- projects / sheets / connectors / pins / bom
 
-function upsertProject({ drawing_no = null, brand, model, status = "active", notes = "" }, opts = {}) {
-  return store.tx((s) => upsertRow(s, "harness_projects",
+// Every "...In(s, ...)" function below is the state-mutating core of its "..." counterpart - no
+// store.tx(), no persist(), just a synchronous mutation of the `s` object it's given. This is what
+// lets runImportIn() (the "import run" section further down) compose an entire import into ONE
+// caller-controlled transaction (either the live store.tx() for a real apply, or a disposable
+// in-memory clone for a preview) instead of one independent store.tx() per row. Each public
+// "..." function keeps its existing signature/behavior exactly, now as a one-line store.tx()
+// wrapper over its "...In" twin - every existing caller (the CLI importer, tests) is unaffected.
+function upsertProjectIn(s, { drawing_no = null, brand, model, status = "active", notes = "" }, opts = {}) {
+  return upsertRow(s, "harness_projects",
     (r) => drawing_no != null && r.data.drawing_no === drawing_no,
-    { drawing_no, brand, model, status, notes }, opts));
+    { drawing_no, brand, model, status, notes }, opts);
+}
+function upsertProject(data, opts = {}) {
+  return store.tx((s) => upsertProjectIn(s, data, opts));
 }
 
 function createManualProject({ brand, model, status = "active", notes = "" }, { actor = null } = {}) {
@@ -121,18 +137,24 @@ function createManualProject({ brand, model, status = "active", notes = "" }, { 
 // whose incoming value is `undefined` (see its own comment), so a caller that omits a field - e.g.
 // a future partial update from an API route - leaves it exactly as it was, rather than blanking it
 // out. The importer itself always supplies every field it knows about explicitly either way.
-function upsertSheet(projectId, { sheet_label, description, remarks, source_pdf_file_id }, opts = {}) {
-  return store.tx((s) => upsertRow(s, "harness_sheets",
+function upsertSheetIn(s, projectId, { sheet_label, description, remarks, source_pdf_file_id }, opts = {}) {
+  return upsertRow(s, "harness_sheets",
     (r) => r.data.project_id === projectId && r.data.sheet_label === sheet_label,
-    { project_id: projectId, sheet_label, description, remarks, source_pdf_file_id }, opts));
+    { project_id: projectId, sheet_label, description, remarks, source_pdf_file_id }, opts);
+}
+function upsertSheet(projectId, data, opts = {}) {
+  return store.tx((s) => upsertSheetIn(s, projectId, data, opts));
 }
 
-function upsertConnector(sheetId, { ref, bom_position, part_number, kind, cavities,
+function upsertConnectorIn(s, sheetId, { ref, bom_position, part_number, kind, cavities,
   terminal_part_number, terminal_qty, note }, opts = {}) {
-  return store.tx((s) => upsertRow(s, "harness_connectors",
+  return upsertRow(s, "harness_connectors",
     (r) => r.data.sheet_id === sheetId && r.data.ref === ref && r.data.bom_position === bom_position,
     { sheet_id: sheetId, ref, bom_position, part_number, kind, cavities, terminal_part_number, terminal_qty, note },
-    opts));
+    opts);
+}
+function upsertConnector(sheetId, data, opts = {}) {
+  return store.tx((s) => upsertConnectorIn(s, sheetId, data, opts));
 }
 
 /** double_crimp/section_check are deliberately not accepted here - they are always derived by
@@ -144,19 +166,25 @@ function upsertConnector(sheetId, { ref, bom_position, part_number, kind, caviti
 // destination_text, nothing else). Matching on (cavity, wire) alone would silently collapse a
 // two-destination wire down to whichever destination was listed last - exactly the kind of quiet
 // data loss критическое требование 4 ("не исправлять исходные данные") forbids.
-function upsertPin(connectorId, { cavity, wire_number, color, mm2, destination_text, note }, opts = {}) {
-  return store.tx((s) => upsertRow(s, "harness_pins",
+function upsertPinIn(s, connectorId, { cavity, wire_number, color, mm2, destination_text, note }, opts = {}) {
+  return upsertRow(s, "harness_pins",
     (r) => r.data.connector_id === connectorId && r.data.cavity === cavity && r.data.wire_number === wire_number &&
       r.data.destination_text === destination_text,
     { connector_id: connectorId, cavity, wire_number, color, mm2, destination_text, note },
-    opts));
+    opts);
+}
+function upsertPin(connectorId, data, opts = {}) {
+  return store.tx((s) => upsertPinIn(s, connectorId, data, opts));
 }
 
-function upsertBomItem(sheetId, { position, description, part_number, quantity, unit }, opts = {}) {
+function upsertBomItemIn(s, sheetId, { position, description, part_number, quantity, unit }, opts = {}) {
   const key = part_number || description;
-  return store.tx((s) => upsertRow(s, "harness_bom_items",
+  return upsertRow(s, "harness_bom_items",
     (r) => r.data.sheet_id === sheetId && r.data.position === position && (r.data.part_number || r.data.description) === key,
-    { sheet_id: sheetId, position, description, part_number, quantity, unit }, opts));
+    { sheet_id: sheetId, position, description, part_number, quantity, unit }, opts);
+}
+function upsertBomItem(sheetId, data, opts = {}) {
+  return store.tx((s) => upsertBomItemIn(s, sheetId, data, opts));
 }
 
 // ---------------------------------------------------------------- catalog / term ranges / suppliers / remarks
@@ -164,39 +192,43 @@ function upsertBomItem(sheetId, { position, description, part_number, quantity, 
 /** part_number is the ORIGINAL string exactly as the source wrote it - never altered. Matching
  *  against an existing row uses normalizePartNumber() only, so "928522-1" and " 928522-1 " match
  *  the same catalog entry without either ever being rewritten. */
-function upsertCatalogEntry({ part_number, manufacturer, series, description,
+function upsertCatalogEntryIn(s, { part_number, manufacturer, series, description,
   section_range_text, status_code, comment, source_url, term_min_mm2,
   term_max_mm2 }, opts = {}) {
   const key = normalizePartNumber(part_number);
-  return store.tx((s) => upsertRow(s, "harness_catalog",
+  return upsertRow(s, "harness_catalog",
     (r) => normalizePartNumber(r.data.part_number) === key,
     { part_number, manufacturer, series, description, section_range_text, status_code, comment, source_url,
       term_min_mm2, term_max_mm2 },
-    opts));
+    opts);
+}
+function upsertCatalogEntry(data, opts = {}) {
+  return store.tx((s) => upsertCatalogEntryIn(s, data, opts));
 }
 
 /** Merges a TERM_RANGE (min/max crimped cross-section, mm²) into the catalog entry for that
  *  terminal part number. If no catalog entry exists for it, a minimal stub is created AND an
  *  ambiguity is raised for review (критическое требование: "любые неоднозначные совпадения
  *  отправлять на проверку") rather than silently inventing a full catalog row. */
-function mergeTermRange(partNumber, minMm2, maxMm2, opts = {}) {
+function mergeTermRangeIn(s, partNumber, minMm2, maxMm2, opts = {}) {
   const key = normalizePartNumber(partNumber);
-  return store.tx((s) => {
-    const existing = s.harness_catalog.find((r) => normalizePartNumber(r.data.part_number) === key);
-    if (!existing) {
-      const r = upsertRow(s, "harness_catalog", () => null,
-        { part_number: partNumber, manufacturer: null, series: null, description: null,
-          section_range_text: null, status_code: "CHK", comment: "", source_url: "",
-          term_min_mm2: minMm2, term_max_mm2: maxMm2 }, opts);
-      recordReviewIssueIn(s, "term_range_without_catalog_entry",
-        { part_number: partNumber, catalog_id: r.row.id },
-        `Диапазон сечений для «${partNumber}» задан, но в каталоге такой номер отсутствовал - создана ` +
-        "минимальная запись-заглушка, требует проверки.");
-      return r;
-    }
-    return upsertRow(s, "harness_catalog", (r) => r.id === existing.id,
-      { part_number: existing.data.part_number, term_min_mm2: minMm2, term_max_mm2: maxMm2 }, opts);
-  });
+  const existing = s.harness_catalog.find((r) => normalizePartNumber(r.data.part_number) === key);
+  if (!existing) {
+    const r = upsertRow(s, "harness_catalog", () => null,
+      { part_number: partNumber, manufacturer: null, series: null, description: null,
+        section_range_text: null, status_code: "CHK", comment: "", source_url: "",
+        term_min_mm2: minMm2, term_max_mm2: maxMm2 }, opts);
+    recordReviewIssueIn(s, "term_range_without_catalog_entry",
+      { part_number: partNumber, catalog_id: r.row.id },
+      `Диапазон сечений для «${partNumber}» задан, но в каталоге такой номер отсутствовал - создана ` +
+      "минимальная запись-заглушка, требует проверки.", opts.runId);
+    return r;
+  }
+  return upsertRow(s, "harness_catalog", (r) => r.id === existing.id,
+    { part_number: existing.data.part_number, term_min_mm2: minMm2, term_max_mm2: maxMm2 }, opts);
+}
+function mergeTermRange(partNumber, minMm2, maxMm2, opts = {}) {
+  return store.tx((s) => mergeTermRangeIn(s, partNumber, minMm2, maxMm2, opts));
 }
 
 /** Stores a source drawing PDF (or any future file) the same way project photos/attachments
@@ -204,22 +236,30 @@ function mergeTermRange(partNumber, minMm2, maxMm2, opts = {}) {
  *  existing static /uploads mount - no new serving code needed). file: {buffer, originalname,
  *  mimetype, size}. Idempotent per (project_id, original_filename): re-importing the same PDF
  *  again does not write a second copy to disk or a duplicate row. */
-function attachFile(projectId, file, { sheetId = null, source = "import", actor = null } = {}) {
-  return store.tx((s) => {
-    const existing = s.harness_files.find((r) => r.data.project_id === projectId &&
-      r.data.original_filename === (file.originalname || null));
-    if (existing) return { row: existing, created: false };
-    const { storageKey } = storage.saveProjectFile(projectId, file);
-    const ts = nowIso();
-    const data = { project_id: projectId, sheet_id: sheetId, original_filename: file.originalname || null,
-      mime_type: file.mimetype, size: file.size, storage_key: storageKey };
-    const fieldSources = {};
-    Object.keys(data).forEach((k) => { fieldSources[k] = source; });
-    const row = { id: uuidv4(), version: 1, data, field_sources: fieldSources, created_at: ts, updated_at: ts };
-    s.harness_files.push(row);
-    pushHistory(s, "harness_files", row.id, "created", source, actor, null, data);
-    return { row, created: true };
-  });
+// dryRun (default false): used only by runImportIn()'s live preview (see "import run" section
+// below), where the enclosing store.tx() will itself be rolled back - but store.tx() only ever
+// protects the JSON state, never an arbitrary side effect run inside it, so a real disk write here
+// would NOT be undone by that rollback. dryRun skips storage.saveProjectFile() entirely and pushes
+// a placeholder row (storage_key: null) good enough for the sheet-linking and report tallying a
+// preview needs; it is discarded along with everything else once the enclosing transaction aborts.
+function attachFileIn(s, projectId, file, { sheetId = null, source = "import", actor = null, runId = null,
+  dryRun = false } = {}) {
+  const existing = s.harness_files.find((r) => r.data.project_id === projectId &&
+    r.data.original_filename === (file.originalname || null));
+  if (existing) return { row: existing, created: false };
+  const storageKey = dryRun ? null : storage.saveProjectFile(projectId, file).storageKey;
+  const ts = nowIso();
+  const data = { project_id: projectId, sheet_id: sheetId, original_filename: file.originalname || null,
+    mime_type: file.mimetype, size: file.size, storage_key: storageKey };
+  const fieldSources = {};
+  Object.keys(data).forEach((k) => { fieldSources[k] = source; });
+  const row = { id: uuidv4(), version: 1, data, field_sources: fieldSources, created_at: ts, updated_at: ts };
+  s.harness_files.push(row);
+  pushHistory(s, "harness_files", row.id, "created", source, actor, null, data, runId);
+  return { row, created: true };
+}
+function attachFile(projectId, file, opts = {}) {
+  return store.tx((s) => attachFileIn(s, projectId, file, opts));
 }
 
 function upsertSupplier({ name, website, contact, notes }, opts = {}) {
@@ -236,18 +276,36 @@ function upsertCatalogOffer(catalogId, supplierId, { supplier_part_number, price
     opts));
 }
 
-function upsertCommonRemark({ title, applies_to_text, applies_to_project_ids, description,
+function upsertCommonRemarkIn(s, { title, applies_to_text, applies_to_project_ids, description,
   recommendation }, opts = {}) {
-  return store.tx((s) => upsertRow(s, "harness_common_remarks", (r) => r.data.title === title,
-    { title, applies_to_text, applies_to_project_ids, description, recommendation }, opts));
+  return upsertRow(s, "harness_common_remarks", (r) => r.data.title === title,
+    { title, applies_to_text, applies_to_project_ids, description, recommendation }, opts);
+}
+function upsertCommonRemark(data, opts = {}) {
+  return store.tx((s) => upsertCommonRemarkIn(s, data, opts));
 }
 
-function recordReviewIssueIn(s, issueCode, payload, reason) {
+// runId (optional, 5th arg) tags WHICH import run most recently raised/reaffirmed this issue, for
+// rollbackImportRun() to resolve it when that run is undone - critically, it is stamped onto the
+// STORED payload only, never folded into dedupeKey: the key must stay a function of the stable
+// fields alone, or every re-import would mint a fresh dedupeKey (new run id each time) and pile up
+// duplicate review-queue rows for the same underlying gap - exactly what критическое требование
+// ("не создавать дубликаты", "сохрани идемпотентность") forbids.
+function recordReviewIssueIn(s, issueCode, payload, reason, runId) {
+  const dedupeKey = `harness:${issueCode}:${JSON.stringify(payload)}`;
+  // Ownership for rollback purposes is whichever run FIRST raised this issue, never reassigned to
+  // a later run that merely reaffirms it on an otherwise-no-op re-import (that later run may well
+  // leave zero harness_history entries of its own, since nothing else changed, and so would never
+  // itself be rollback-able - reassigning ownership to it would then make the issue unreachable
+  // from the run that actually can be rolled back).
+  const existing = s.review_queue.find((r) => r.dedupe_key === dedupeKey);
+  const effectiveRunId = (existing && existing.payload && existing.payload._import_run_id) || runId || null;
+  const storedPayload = effectiveRunId ? Object.assign({}, payload, { _import_run_id: effectiveRunId }) : payload;
   // Writes into the SAME transaction (we are already inside store.tx() here) via
   // reviewQueueModel's own internal upsertIn(), so the row shape/dedup logic never drifts from
   // every other reviewQueue.upsert() caller in the app (completionRules.js, etc.).
-  reviewQueue.upsertIn(s, { kind: "harness_import_issue", source: "harness_import", payload, reason,
-    severity: "review", dedupeKey: `harness:${issueCode}:${JSON.stringify(payload)}` });
+  reviewQueue.upsertIn(s, { kind: "harness_import_issue", source: "harness_import", payload: storedPayload, reason,
+    severity: "review", dedupeKey });
 }
 
 function recordReviewIssue(issueCode, payload, reason) {
@@ -268,48 +326,381 @@ function sectionGroupKey(connector, pin) {
   return `${connector.id}|${pin.cavity}`;
 }
 
-function validateSheet(sheetId, opts = {}) {
-  return store.tx((s) => {
-    const connectors = s.harness_connectors.filter((r) => r.data.sheet_id === sheetId);
-    const connectorById = new Map(connectors.map((c) => [c.id, c.data]));
-    const pins = s.harness_pins.filter((r) => connectors.some((c) => c.id === r.data.connector_id));
-    const groups = new Map();
-    pins.forEach((p) => {
-      if (p.data.mm2 === null || p.data.mm2 === undefined) return;
-      const c = connectorById.get(p.data.connector_id);
-      const key = sectionGroupKey(c, p.data);
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(p);
-    });
-    let changed = 0;
-    groups.forEach((rows) => {
-      const total = Math.round(rows.reduce((sum, r) => sum + r.data.mm2, 0) * 100) / 100;
-      const doubleCrimp = rows.length > 1;
-      const c = connectorById.get(rows[0].data.connector_id);
-      let sectionCheck = "";
-      if (c.terminal_part_number) {
-        const key = normalizePartNumber(c.terminal_part_number);
-        const cat = s.harness_catalog.find((r) => normalizePartNumber(r.data.part_number) === key);
-        if (cat && cat.data.term_min_mm2 != null && cat.data.term_max_mm2 != null) {
-          if (total > cat.data.term_max_mm2) sectionCheck = `${total} мм² > ${cat.data.term_max_mm2} мм² (макс. ${c.terminal_part_number})`;
-          else if (total < cat.data.term_min_mm2) sectionCheck = `${total} мм² < ${cat.data.term_min_mm2} мм² (мин. ${c.terminal_part_number})`;
-        }
+function validateSheetIn(s, sheetId) {
+  const connectors = s.harness_connectors.filter((r) => r.data.sheet_id === sheetId);
+  const connectorById = new Map(connectors.map((c) => [c.id, c.data]));
+  const pins = s.harness_pins.filter((r) => connectors.some((c) => c.id === r.data.connector_id));
+  const groups = new Map();
+  pins.forEach((p) => {
+    if (p.data.mm2 === null || p.data.mm2 === undefined) return;
+    const c = connectorById.get(p.data.connector_id);
+    const key = sectionGroupKey(c, p.data);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(p);
+  });
+  let changed = 0;
+  groups.forEach((rows) => {
+    const total = Math.round(rows.reduce((sum, r) => sum + r.data.mm2, 0) * 100) / 100;
+    const doubleCrimp = rows.length > 1;
+    const c = connectorById.get(rows[0].data.connector_id);
+    let sectionCheck = "";
+    if (c.terminal_part_number) {
+      const key = normalizePartNumber(c.terminal_part_number);
+      const cat = s.harness_catalog.find((r) => normalizePartNumber(r.data.part_number) === key);
+      if (cat && cat.data.term_min_mm2 != null && cat.data.term_max_mm2 != null) {
+        if (total > cat.data.term_max_mm2) sectionCheck = `${total} мм² > ${cat.data.term_max_mm2} мм² (макс. ${c.terminal_part_number})`;
+        else if (total < cat.data.term_min_mm2) sectionCheck = `${total} мм² < ${cat.data.term_min_mm2} мм² (мин. ${c.terminal_part_number})`;
       }
-      rows.forEach((r) => {
-        if (r.data.double_crimp !== doubleCrimp || r.data.section_check !== sectionCheck) {
-          r.data.double_crimp = doubleCrimp;
-          r.data.section_check = sectionCheck;
-          r.field_sources.double_crimp = "computed";
-          r.field_sources.section_check = "computed";
-          r.updated_at = nowIso();
-          changed += 1;
+    }
+    rows.forEach((r) => {
+      if (r.data.double_crimp !== doubleCrimp || r.data.section_check !== sectionCheck) {
+        r.data.double_crimp = doubleCrimp;
+        r.data.section_check = sectionCheck;
+        r.field_sources.double_crimp = "computed";
+        r.field_sources.section_check = "computed";
+        r.updated_at = nowIso();
+        changed += 1;
+      }
+    });
+  });
+  const allPins = s.harness_pins.filter((r) => connectors.some((c) => c.id === r.data.connector_id));
+  return { groups: groups.size, pins_updated: changed,
+    double_crimp_pins: allPins.filter((r) => r.data.double_crimp).length,
+    section_problem_pins: allPins.filter((r) => r.data.section_check).length };
+}
+function validateSheet(sheetId) {
+  return store.tx((s) => validateSheetIn(s, sheetId));
+}
+
+// ---------------------------------------------------------------- import run (admin-triggered
+// initial import + any later re-import)
+//
+// Composes the *In() functions above into ONE caller-controlled transaction per run - used by both
+// the CLI importer (scripts/importModelElectric.js, which keeps its own disposable-file-copy trick
+// for --dry-run against a throwaway DATA_DIR) and the admin "Импорт данных" UI
+// (server/routes/harnessImportAdmin.js), which runs IN-PROCESS against the already-loaded live
+// store singleton on Railway - there is no second store instance to point a disposable copy at
+// inside a long-running server. A live preview instead runs the exact same mutation as apply
+// against the real state and then aborts the enclosing store.tx() via a thrown sentinel, which
+// store.tx() already restores from its own pre-tx snapshot on any thrown error - see
+// previewImport() below. dryRun additionally skips attachFileIn()'s real disk write, since
+// store.tx()'s rollback only ever protects the JSON state, never an arbitrary side effect run
+// inside it.
+//
+// run_id ties every row a run creates or changes back to that one run via harness_history
+// (pushHistory's runId parameter), so rollbackImportRun() can undo exactly that run and nothing
+// else - never a whole-file restore, which could also discard unrelated work done elsewhere in the
+// app since the backup was taken (критическое требование 7: "не изменяй существующие проекты
+// конструкторского отдела, задачи, историю").
+
+function emptyCounts() {
+  return { created: 0, updated: 0, unchanged: 0 };
+}
+function tallyInto(counts, result) {
+  if (result.created) counts.created += 1;
+  else if (result.changed) counts.updated += 1;
+  else counts.unchanged += 1;
+}
+
+/**
+ * The whole Model_Electric import, as one state mutation (no store.tx()/persist() of its own - the
+ * caller controls that). `snapshot` is the parsed scripts/harness_import/snapshot.json;
+ * `loadPdf(folder, filename) => Buffer|null` abstracts over where the vendored PDFs actually live,
+ * so this function never needs to know scripts/'s own directory layout. Returns the same report
+ * shape scripts/importModelElectric.js has always produced (ground truth: 12/34/117/519/154 rows
+ * for projects/sheets/connectors/pins/bom_items - see tests/test_harness_import.py).
+ */
+function runImportIn(s, snapshot, { actor = null, dryRun = false, loadPdf = null, runId = null } = {}) {
+  const report = {
+    projects: emptyCounts(), sheets: emptyCounts(), connectors: emptyCounts(), pins: emptyCounts(),
+    bom_items: emptyCounts(), catalog: emptyCounts(), term_ranges: emptyCounts(), common_remarks: emptyCounts(),
+    files: emptyCounts(), files_missing_from_vendor: [], double_crimp_pins: 0, section_problem_pins: 0, errors: []
+  };
+  const opts = { source: "import", actor, runId };
+
+  snapshot.drawings.forEach((d) => {
+    let projectId;
+    try {
+      const pr = upsertProjectIn(s, { drawing_no: d.drawing_no, brand: d.brand, model: d.model,
+        status: "active", notes: "" }, opts);
+      tallyInto(report.projects, pr);
+      projectId = pr.row.id;
+    } catch (e) {
+      report.errors.push(`project ${d.drawing_no} (${d.brand} ${d.model}): ${e.message}`);
+      return;
+    }
+
+    d.sheets.forEach((sh) => {
+      let sheetId;
+      try {
+        // Source PDF, if the caller's loadPdf() actually has it (see SNAPSHOT_SOURCE.md - drawing 6
+        // is a known, pre-existing gap in Model_Electric itself: the source repo never committed its
+        // PDFs). Linked to the sheet in the SAME upsert call as everything else known about it,
+        // never a separate partial call - see upsertSheetIn()'s own comment on why that matters.
+        let fileId = null;
+        const pdfName = (d.source_pdfs || {})[sh.sheet_label];
+        if (pdfName) {
+          const buffer = loadPdf ? loadPdf(d.folder, pdfName) : null;
+          if (buffer) {
+            const fr = attachFileIn(s, projectId, { buffer, originalname: pdfName,
+              mimetype: "application/pdf", size: buffer.length }, Object.assign({}, opts, { sheetId: null, dryRun }));
+            tallyInto(report.files, { created: fr.created, changed: false });
+            fileId = fr.row.id;
+          } else {
+            report.files_missing_from_vendor.push(`${d.folder}/${pdfName} (лист ${sh.sheet_label})`);
+            recordReviewIssueIn(s, "source_pdf_missing", { drawing_no: d.drawing_no, sheet_label: sh.sheet_label,
+              expected_file: pdfName },
+              `Лист ${sh.sheet_label} (${d.brand} ${d.model}): исходный PDF «${pdfName}» объявлен в данных, ` +
+              "но отсутствует в зафиксированном снапшоте - его нет и в самом репозитории Model_Electric " +
+              "на момент снятия снапшота.", runId);
+          }
+        }
+        const sr = upsertSheetIn(s, projectId, { sheet_label: sh.sheet_label, description: sh.description,
+          remarks: sh.remarks || [], source_pdf_file_id: fileId }, opts);
+        tallyInto(report.sheets, sr);
+        sheetId = sr.row.id;
+      } catch (e) {
+        report.errors.push(`sheet ${d.drawing_no}/${sh.sheet_label}: ${e.message}`);
+        return;
+      }
+
+      const connectorIdByRef = new Map();
+      sh.connectors.forEach((c) => {
+        try {
+          const cr = upsertConnectorIn(s, sheetId, { ref: c.ref, bom_position: c.bom_position,
+            part_number: c.part_number, kind: c.kind, cavities: c.cavities,
+            terminal_part_number: c.terminal_part_number, terminal_qty: c.terminal_qty, note: c.note }, opts);
+          tallyInto(report.connectors, cr);
+          // A sheet can repeat the same `ref` across different BOM positions (e.g. two identical
+          // connector slots) - any one of them is a fine match target for pins, which only ever key
+          // off (ref, cavity, wire) within a sheet, same as the source data itself does.
+          if (!connectorIdByRef.has(c.ref)) connectorIdByRef.set(c.ref, cr.row.id);
+        } catch (e) {
+          report.errors.push(`connector ${d.drawing_no}/${sh.sheet_label}/${c.ref}: ${e.message}`);
         }
       });
+
+      sh.pins.forEach((p) => {
+        const connectorId = connectorIdByRef.get(p.ref);
+        if (!connectorId) {
+          report.errors.push(`pin ${d.drawing_no}/${sh.sheet_label}: ref "${p.ref}" has no matching connector`);
+          recordReviewIssueIn(s, "pin_without_connector", { drawing_no: d.drawing_no, sheet_label: sh.sheet_label,
+            ref: p.ref, wire_number: p.wire_number },
+            `Лист ${sh.sheet_label} (${d.brand} ${d.model}): провод №${p.wire_number} ссылается на разъём ` +
+            `«${p.ref}», которого нет среди разъёмов этого листа.`, runId);
+          return;
+        }
+        try {
+          const pr = upsertPinIn(s, connectorId, { cavity: p.cavity, wire_number: p.wire_number,
+            color: p.color, mm2: p.mm2, destination_text: p.destination_text, note: p.note }, opts);
+          tallyInto(report.pins, pr);
+        } catch (e) {
+          report.errors.push(`pin ${d.drawing_no}/${sh.sheet_label}/${p.ref}:${p.cavity}: ${e.message}`);
+        }
+      });
+
+      sh.bom_items.forEach((b) => {
+        try {
+          const br = upsertBomItemIn(s, sheetId, { position: b.position, description: b.description,
+            part_number: b.part_number, quantity: b.quantity, unit: b.unit }, opts);
+          tallyInto(report.bom_items, br);
+        } catch (e) {
+          report.errors.push(`bom ${d.drawing_no}/${sh.sheet_label}/${b.position}: ${e.message}`);
+        }
+      });
+
+      // Cross-section validation needs harness_catalog's term ranges, which are not imported until
+      // the pass below - so it only runs once, after the catalog is fully loaded, not per sheet here.
     });
-    const allPins = s.harness_pins.filter((r) => connectors.some((c) => c.id === r.data.connector_id));
-    return { groups: groups.size, pins_updated: changed,
-      double_crimp_pins: allPins.filter((r) => r.data.double_crimp).length,
-      section_problem_pins: allPins.filter((r) => r.data.section_check).length };
+  });
+
+  snapshot.catalog.forEach((c) => {
+    try {
+      const cr = upsertCatalogEntryIn(s, { part_number: c.part_number, manufacturer: c.manufacturer,
+        series: c.series, description: c.description, section_range_text: c.section_range_text,
+        status_code: c.status_code, comment: c.comment, source_url: c.source_url }, opts);
+      tallyInto(report.catalog, cr);
+    } catch (e) {
+      report.errors.push(`catalog ${c.part_number}: ${e.message}`);
+    }
+  });
+
+  snapshot.term_ranges.forEach((t) => {
+    try {
+      const tr = mergeTermRangeIn(s, t.part_number, t.min_mm2, t.max_mm2, opts);
+      tallyInto(report.term_ranges, tr);
+    } catch (e) {
+      report.errors.push(`term_range ${t.part_number}: ${e.message}`);
+    }
+  });
+
+  snapshot.common_remarks.forEach((r) => {
+    try {
+      const rr = upsertCommonRemarkIn(s, { title: r.title, applies_to_text: r.applies_to_text,
+        applies_to_project_ids: [], description: r.description, recommendation: r.recommendation }, opts);
+      tallyInto(report.common_remarks, rr);
+    } catch (e) {
+      report.errors.push(`common_remark "${r.title}": ${e.message}`);
+    }
+  });
+
+  // Cross-section validation, now that the full catalog (incl. term ranges) is loaded. Cheap: this
+  // whole dataset is a few hundred rows. Every pin belongs to exactly one sheet (via its
+  // connector), so summing validateSheetIn()'s per-sheet counts gives the dataset-wide totals.
+  report.double_crimp_pins = 0;
+  report.section_problem_pins = 0;
+  snapshot.drawings.forEach((d) => {
+    d.sheets.forEach((sh) => {
+      const project = s.harness_projects.find((p) => p.data.drawing_no === d.drawing_no);
+      if (!project) return;
+      const sheet = s.harness_sheets.find((r) => r.data.project_id === project.id && r.data.sheet_label === sh.sheet_label);
+      if (!sheet) return;
+      const vr = validateSheetIn(s, sheet.id);
+      report.double_crimp_pins += vr.double_crimp_pins;
+      report.section_problem_pins += vr.section_problem_pins;
+    });
+  });
+
+  // Flag any BOM/connector/terminal part number that never resolved to a catalog entry after the
+  // full catalog import - критическое требование: "любые неоднозначные совпадения отправлять на
+  // проверку", including an outright miss, not just a collision.
+  const catalogKeys = new Set(s.harness_catalog.map((c) => normalizePartNumber(c.data.part_number)));
+  const unresolved = new Set();
+  snapshot.drawings.forEach((d) => d.sheets.forEach((sh) => {
+    sh.connectors.forEach((c) => {
+      [c.part_number, c.terminal_part_number].forEach((pn) => {
+        if (pn && !catalogKeys.has(normalizePartNumber(pn))) unresolved.add(pn);
+      });
+    });
+    sh.bom_items.forEach((b) => { if (b.part_number && !catalogKeys.has(normalizePartNumber(b.part_number))) unresolved.add(b.part_number); });
+  }));
+  unresolved.forEach((pn) => {
+    recordReviewIssueIn(s, "part_number_not_in_catalog", { part_number: pn },
+      `Каталожный номер «${pn}» встречается в разъёмах/BOM, но отсутствует в каталоге - требует проверки.`, runId);
+  });
+  report.unresolved_part_numbers = Array.from(unresolved);
+
+  return report;
+}
+
+const PREVIEW_ABORT = Symbol("harness-import-preview-abort");
+
+/** Runs the whole import against the LIVE store inside a transaction that is always rolled back -
+ *  never persisted, never writes a file to disk (dryRun: true threads through to attachFileIn()).
+ *  This is the admin "Импорт данных" UI's first step (dry-run/preview); see runImportIn()'s own
+ *  comment for why a live preview can't reuse the CLI's disposable-file-copy trick. */
+function previewImport(snapshot, { actor = null, loadPdf = null } = {}) {
+  let report;
+  try {
+    store.tx((s) => {
+      report = runImportIn(s, snapshot, { actor, dryRun: true, loadPdf });
+      const abort = new Error("harness import preview (not a real failure - always aborted)");
+      abort[PREVIEW_ABORT] = true;
+      throw abort;
+    });
+  } catch (e) {
+    if (e[PREVIEW_ABORT] !== true) throw e;   // a genuine bug in the transaction must still surface
+  }
+  return report;
+}
+
+/** Runs the whole import for real, as ONE atomic transaction (store.tx() persists exactly once on
+ *  success, and rolls back completely if anything throws - критическое требование "сохрани
+ *  идемпотентность"). Returns {report, import_run_id}; the run id is what rollbackImportRun()
+ *  needs to undo exactly this run later. */
+function applyImport(snapshot, { actor = null, loadPdf = null } = {}) {
+  const runId = uuidv4();
+  const report = store.tx((s) => runImportIn(s, snapshot, { actor, dryRun: false, loadPdf, runId }));
+  return { report, import_run_id: runId };
+}
+
+/** One row per import run that actually changed something (a no-op re-import, where nothing
+ *  changed, leaves no harness_history entries and so is invisible here - there is nothing to roll
+ *  back). Newest first. */
+function listImportRuns() {
+  return store.read((s) => {
+    const byRun = new Map();
+    s.harness_history.forEach((h) => {
+      if (!h.run_id) return;
+      if (!byRun.has(h.run_id)) {
+        byRun.set(h.run_id, { run_id: h.run_id, actor: h.actor, at: h.at, created: 0, updated: 0, rolled_back: false });
+      }
+      const run = byRun.get(h.run_id);
+      if (h.at < run.at) run.at = h.at;   // the run's own start time, not its last write
+      if (h.entity_type === "import_run" && h.action === "rolled_back") { run.rolled_back = true; return; }
+      if (h.action === "created") run.created += 1;
+      else if (h.action.startsWith("updated:")) run.updated += 1;
+    });
+    return Array.from(byRun.values()).sort((a, b) => b.at.localeCompare(a.at));
+  });
+}
+
+/** Undoes exactly one import run: deletes every row it created and restores every field it changed
+ *  to its own recorded previous_value - never anything from a different run, never anything a
+ *  person has since edited by hand (field_sources "manual" always wins, even during a rollback),
+ *  and never anything outside the harness_* collections. Only the single most recent,
+ *  not-yet-rolled-back run may be undone this way, so this can never partially unwind an older run
+ *  while a newer run's changes remain on top of it.
+ *
+ *  This is the safe, scoped undo meant for normal, day-to-day use from the admin UI. A full-file
+ *  backup is taken separately before every apply (server/routes/harnessImportAdmin.js) as a
+ *  last-resort MANUAL recovery path for a catastrophic scenario - restoring it wholesale can also
+ *  discard unrelated work done elsewhere in the app since the backup was taken, which is exactly
+ *  why it is not what this function, or the in-app "Откатить" button, does. */
+function rollbackImportRun(runId, actor) {
+  return store.tx((s) => {
+    const entries = s.harness_history.filter((h) => h.run_id === runId);
+    if (!entries.length) return { error: "not_found" };
+    if (entries.some((h) => h.entity_type === "import_run" && h.action === "rolled_back")) {
+      return { error: "already_rolled_back" };
+    }
+    const runStart = entries.reduce((min, h) => (h.at < min ? h.at : min), entries[0].at);
+    const newerActiveRun = s.harness_history.some((h) =>
+      h.run_id && h.run_id !== runId && h.at > runStart &&
+      !s.harness_history.some((x) => x.run_id === h.run_id && x.entity_type === "import_run" && x.action === "rolled_back"));
+    if (newerActiveRun) return { error: "newer_run_exists" };
+
+    const createdKeys = new Set();
+    entries.forEach((h) => { if (h.action === "created") createdKeys.add(`${h.entity_type}:${h.entity_id}`); });
+
+    const reverted = {};
+    entries.forEach((h) => {
+      if (!h.action.startsWith("updated:")) return;
+      if (createdKeys.has(`${h.entity_type}:${h.entity_id}`)) return;   // being deleted anyway
+      const field = h.action.slice("updated:".length);
+      const coll = s[h.entity_type];
+      const row = coll && coll.find((r) => r.id === h.entity_id);
+      if (!row || row.field_sources[field] === "manual") return;   // a later human edit always wins
+      row.data[field] = clone(h.previous_value);
+      row.field_sources[field] = "import";
+      row.updated_at = nowIso();
+      reverted[h.entity_type] = (reverted[h.entity_type] || 0) + 1;
+    });
+
+    const removed = {};
+    createdKeys.forEach((key) => {
+      const sep = key.indexOf(":");
+      const entityType = key.slice(0, sep);
+      const id = key.slice(sep + 1);
+      const coll = s[entityType];
+      if (!coll) return;
+      const idx = coll.findIndex((r) => r.id === id);
+      if (idx === -1) return;
+      if (entityType === "harness_files" && coll[idx].data.storage_key) {
+        storage.deleteStoredFile(coll[idx].data.storage_key);   // best-effort; an orphan here is harmless
+      }
+      coll.splice(idx, 1);
+      removed[entityType] = (removed[entityType] || 0) + 1;
+    });
+
+    // Review issues this run raised are no longer meaningful once its data is gone - resolve them
+    // rather than leaving a stale "needs review" item with nothing left to review.
+    const dedupeKeys = s.review_queue.filter((r) => r.payload && r.payload._import_run_id === runId)
+      .map((r) => r.dedupe_key).filter(Boolean);
+    const resolvedIssues = dedupeKeys.length ? reviewQueue.resolveKeysIn(s, dedupeKeys, "import_rolled_back") : 0;
+
+    pushHistory(s, "import_run", runId, "rolled_back", "import", actor, null, { removed, reverted }, runId);
+    return { removed, reverted, resolved_issues: resolvedIssues };
   });
 }
 
@@ -498,5 +889,10 @@ module.exports = {
   getProjectRow, listProjects, listSheetsByProject, listConnectorsBySheet, listPinsByConnector,
   listBomItemsBySheet, getCatalogEntry, listCatalog, listCommonRemarks, aggregateBom,
   summarizeProjects, getProjectDetail,
+  // state-taking ("...In") cores + the import-run engine built on them (admin-triggered initial
+  // import / re-import - server/routes/harnessImportAdmin.js, scripts/importModelElectric.js)
+  upsertProjectIn, upsertSheetIn, upsertConnectorIn, upsertPinIn, upsertBomItemIn,
+  upsertCatalogEntryIn, mergeTermRangeIn, upsertCommonRemarkIn, attachFileIn, validateSheetIn,
+  recordReviewIssueIn, runImportIn, previewImport, applyImport, listImportRuns, rollbackImportRun,
   MANUAL_EDITABLE
 };

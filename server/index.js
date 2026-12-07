@@ -31,6 +31,7 @@ const telegramAdminRouter = require("./routes/telegramAdmin");
 const usersRouter = require("./routes/users");
 const koAgentRouter = require("./routes/koAgent");
 const harnessRouter = require("./routes/harness");
+const harnessImportAdminRouter = require("./routes/harnessImportAdmin");
 const koDashboardRouter = require("./routes/koDashboard");
 const taskImportRouter = require("./routes/taskImport");
 const planScheduler = require("./planSource/scheduler");
@@ -91,6 +92,13 @@ app.use("/api/stages", stagesRouter);
 // "Модельная электрика" (PR 2: read-only project cards + detail) - open to the administrator and
 // to any "users" row with harness_access granted (dashboardAuth.requireHarnessAccess), independent
 // of role/ko_viewer status - see server/routes/harness.js and docs/HARNESS_DATA_MODEL.md.
+// Admin-triggered initial import / re-import ("Импорт данных Model_Electric") - administrator
+// only (dashboardAuth.requireAdminRole, never just requireHarnessAccess: this mutates production
+// data). Mounted BEFORE the general /api/harness prefix below, at a more specific path, so this
+// gate is checked first for these routes - Express matches app.use() in registration order, not by
+// path specificity, so the reverse order would let requireHarnessAccess (not admin-only) run first
+// for every request under here too.
+app.use("/api/harness/admin/import", dashboardAuth.requireAdminRole, harnessImportAdminRouter);
 app.use("/api/harness", dashboardAuth.requireHarnessAccess, harnessRouter);
 // Everything below is an administrative workflow (review queue, plan import/source control,
 // Telegram settings, user management) - критическое требование: "Доступ к интеграциям,
