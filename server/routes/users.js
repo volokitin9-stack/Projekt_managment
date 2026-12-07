@@ -64,4 +64,15 @@ router.post("/:id/activate", dashboardAuth.requireCsrfToken, (req, res) => {
   res.json(result.user);
 });
 
+// Grants/revokes «Модельная электрика» access (server/dashboardAuth.js's requireHarnessAccess) -
+// independent of role, per критическое требование ("структуру прав без изменения существующих
+// ролей"). Takes effect on the manager's very next request (usersModel.hasHarnessAccess() is
+// checked live, not cached in their session cookie) - no re-login needed either way.
+router.post("/:id/harness-access", dashboardAuth.requireCsrfToken, (req, res) => {
+  const granted = !!(req.body || {}).granted;
+  const result = usersModel.setHarnessAccess(req.params.id, granted, actorOf(req));
+  if (result.error === "not_found") return res.status(404).json({ error: "Not found" });
+  res.json(result.user);
+});
+
 module.exports = router;
