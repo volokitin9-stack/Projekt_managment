@@ -1,376 +1,211 @@
 <svg xmlns='http://www.w3.org/2000/svg' width='1123' height='794' viewBox='0 0 1123 794'>
-<defs><marker id='ah' viewBox='0 0 10 10' refX='4' refY='5' markerWidth='4' markerHeight='4' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='#111'/></marker></defs>
+<defs>
+<radialGradient id='ballg' cx='0.35' cy='0.3' r='0.75'><stop offset='0' stop-color='#ffffff'/><stop offset='0.35' stop-color='#d0d0d0'/><stop offset='1' stop-color='#5a5a5a'/></radialGradient>
+<clipPath id='main'><rect x='20' y='20' width='1083' height='754'/></clipPath>
+<clipPath id='insL'><rect x='42' y='372' width='356' height='306'/></clipPath>
+<clipPath id='insR'><rect x='787' y='357' width='294' height='321'/></clipPath>
+</defs>
 <rect width='1123' height='794' fill='white'/>
-<rect x='30' y='30' width='620' height='570' fill='white' stroke='#111' stroke-width='3'/>
-<path d='M215,48 Q365,128 515,48' fill='#e2e2e2' stroke='#111' stroke-width='3'/>
-<line x1='240' y1='52' x2='248' y2='64' stroke='#111' stroke-width='2'/>
-<line x1='271' y1='70' x2='279' y2='82' stroke='#111' stroke-width='2'/>
-<line x1='302' y1='83' x2='310' y2='95' stroke='#111' stroke-width='2'/>
-<line x1='333' y1='91' x2='341' y2='103' stroke='#111' stroke-width='2'/>
-<line x1='364' y1='94' x2='372' y2='106' stroke='#111' stroke-width='2'/>
-<line x1='395' y1='92' x2='403' y2='104' stroke='#111' stroke-width='2'/>
-<line x1='426' y1='84' x2='434' y2='96' stroke='#111' stroke-width='2'/>
-<line x1='457' y1='71' x2='465' y2='83' stroke='#111' stroke-width='2'/>
-<line x1='488' y1='54' x2='496' y2='66' stroke='#111' stroke-width='2'/>
-<polygon points='45,128 82,100 600,84 628,106' fill='#f2f2f2' stroke='#111' stroke-width='3' stroke-linejoin='round'/>
-<polygon points='45,128 628,106 628,236 45,256' fill='white' stroke='#111' stroke-width='3.5' stroke-linejoin='round'/>
-<polygon points='45,256 628,236 608,268 66,288' fill='#e2e2e2' stroke='#111' stroke-width='3' stroke-linejoin='round'/>
-<polygon points='88,146 262,140 262,212 88,219' fill='white' stroke='#111' stroke-width='3'/>
-<polygon points='98,154 252,149 252,203 98,209' fill='none' stroke='#111' stroke-width='1.5'/>
-<line x1='300' y1='126' x2='300' y2='241' stroke='#111' stroke-width='2'/>
-<line x1='445' y1='121' x2='445' y2='236' stroke='#111' stroke-width='2'/>
-<circle cx='330' cy='185' r='7' fill='#c8c8c8' stroke='#111' stroke-width='2'/><circle cx='560' cy='177' r='7' fill='#c8c8c8' stroke='#111' stroke-width='2'/>
-<g transform='translate(400,345) scale(1.0)'>
-<polygon points='-38,-72 38,-76 38,-50 -38,-46' fill='#e2e2e2' stroke='#111' stroke-width='3' stroke-linejoin='round'/>
-<polygon points='24,-82 36,-90 36,-8 24,0' fill='#c8c8c8' stroke='#111' stroke-width='3' stroke-linejoin='round'/>
-<rect x='-24' y='-82' width='48' height='82' fill='white' stroke='#111' stroke-width='3'/>
-<circle cx='-12' cy='-62' r='5' fill='#c8c8c8' stroke='#111' stroke-width='2'/><circle cx='12' cy='-62' r='5' fill='#c8c8c8' stroke='#111' stroke-width='2'/>
-<ellipse cx='4' cy='0' rx='16' ry='5' fill='#111'/>
+<g clip-path='url(#main)' fill='none' stroke='#111' stroke-width='1.6' stroke-linejoin='round'>
+<path d='M300,20 C380,118 740,118 820,20' fill='white'/>
+<path d='M330,20 C400,96 720,96 790,20'/>
+<path d='M395,20 C450,66 670,66 725,20'/>
+<line x1='349' y1='32' x2='355' y2='46'/>
+<line x1='388' y1='53' x2='394' y2='67'/>
+<line x1='426' y1='70' x2='432' y2='84'/>
+<line x1='464' y1='83' x2='470' y2='97'/>
+<line x1='502' y1='91' x2='508' y2='105'/>
+<line x1='541' y1='95' x2='547' y2='109'/>
+<line x1='579' y1='95' x2='585' y2='109'/>
+<line x1='618' y1='91' x2='624' y2='105'/>
+<line x1='656' y1='83' x2='662' y2='97'/>
+<line x1='694' y1='70' x2='700' y2='84'/>
+<line x1='732' y1='53' x2='738' y2='67'/>
+<line x1='771' y1='32' x2='777' y2='46'/>
+<path d='M20,170 C260,150 700,128 1103,112 L1103,148 C700,160 260,182 20,206 Z' fill='white'/>
+<path d='M20,188 C260,166 700,144 1103,130'/>
+<path d='M470,140 C620,136 820,128 960,122 L975,134 C830,140 630,148 480,152 Z'/>
+<path d='M500,146 l26,-1.2'/>
+<path d='M562,143 l26,-1.2'/>
+<path d='M624,141 l26,-1.2'/>
+<path d='M686,138 l26,-1.2'/>
+<path d='M748,136 l26,-1.2'/>
+<path d='M810,133 l26,-1.2'/>
+<path d='M872,130 l26,-1.2'/>
+<path d='M20,206 C260,182 700,160 1103,148 L1103,262 C700,270 260,292 20,318 Z' fill='white'/>
+<path d='M80,214 L320,200 L322,282 L84,300 Z'/>
+<path d='M92,222 L310,209 L312,274 L96,290 Z'/>
+<path d='M340,198 L340,284 M540,186 L542,276 M760,176 L762,268'/>
+<ellipse cx='450' cy='238' rx='7' ry='6'/><ellipse cx='680' cy='225' rx='7' ry='6'/><ellipse cx='900' cy='214' rx='7' ry='6'/>
+<path d='M20,318 C260,292 700,270 1103,262 L1103,284 C700,292 260,314 20,340 Z' fill='white'/>
+<path d='M40,329 C260,306 700,284 1100,275' stroke-width='1'/>
 </g>
-<line x1='386' y1='394' x2='390' y2='350' stroke='#111' stroke-width='1.5' stroke-dasharray='5 4'/>
-<line x1='406' y1='394' x2='410' y2='350' stroke='#111' stroke-width='1.5' stroke-dasharray='5 4'/>
-<g transform='translate(396,400) scale(0.85)'>
-<path d='M-5,140 C-10,235 -135,240 -140,62' fill='none' stroke='#111' stroke-width='42'/>
-<path d='M-5,140 C-10,235 -135,240 -140,62' fill='none' stroke='white' stroke-width='35'/>
-<path d='M-5,140 C-10,235 -135,240 -140,62' fill='none' stroke='#e2e2e2' stroke-width='12' transform='translate(5,4)'/>
-<rect x='-156' y='52' width='32' height='16' rx='2' fill='white' stroke='#111' stroke-width='3.5'/>
-<circle cx='-140' cy='22' r='33' fill='white' stroke='#111' stroke-width='3.5'/>
-<path d='M-160,8 A22,22 0 0 1 -146,-4' fill='none' stroke='#c8c8c8' stroke-width='5' stroke-linecap='round'/>
-<polygon points='12,0 21,-7 21,85 12,92' fill='#c8c8c8' stroke='#111' stroke-width='3' stroke-linejoin='round'/>
-<polygon points='-12,0 -3,-7 21,-7 12,0' fill='#f2f2f2' stroke='#111' stroke-width='3' stroke-linejoin='round'/>
-<rect x='-12' y='0' width='24' height='92' fill='white' stroke='#111' stroke-width='3'/>
-<circle cx='0' cy='24' r='4.5' fill='#c8c8c8' stroke='#111' stroke-width='2'/>
-<circle cx='0' cy='44' r='4.5' fill='#c8c8c8' stroke='#111' stroke-width='2'/>
-<polygon points='30,88 41,80 41,144 30,152' fill='#c8c8c8' stroke='#111' stroke-width='3' stroke-linejoin='round'/>
-<polygon points='-30,88 -19,80 41,80 30,88' fill='#f2f2f2' stroke='#111' stroke-width='3' stroke-linejoin='round'/>
-<rect x='-30' y='88' width='60' height='64' rx='4' fill='white' stroke='#111' stroke-width='3'/>
-<rect x='-21' y='110' width='18' height='14' rx='3' fill='#d62828' stroke='#111' stroke-width='2.5'/>
-<ellipse cx='45' cy='118' rx='10' ry='34' fill='#e2e2e2' stroke='#111' stroke-width='3'/>
-<rect x='45' y='84' width='14' height='68' fill='#e2e2e2' stroke='none'/>
-<line x1='46' y1='90' x2='58' y2='90' stroke='#111' stroke-width='1.5'/>
-<line x1='46' y1='98' x2='58' y2='98' stroke='#111' stroke-width='1.5'/>
-<line x1='46' y1='106' x2='58' y2='106' stroke='#111' stroke-width='1.5'/>
-<line x1='46' y1='114' x2='58' y2='114' stroke='#111' stroke-width='1.5'/>
-<line x1='46' y1='122' x2='58' y2='122' stroke='#111' stroke-width='1.5'/>
-<line x1='46' y1='130' x2='58' y2='130' stroke='#111' stroke-width='1.5'/>
-<line x1='46' y1='138' x2='58' y2='138' stroke='#111' stroke-width='1.5'/>
-<line x1='46' y1='146' x2='58' y2='146' stroke='#111' stroke-width='1.5'/>
-<line x1='45' y1='84' x2='59' y2='84' stroke='#111' stroke-width='3'/><line x1='45' y1='152' x2='59' y2='152' stroke='#111' stroke-width='3'/>
-<ellipse cx='59' cy='118' rx='10' ry='34' fill='white' stroke='#111' stroke-width='3'/>
-<ellipse cx='60' cy='118' rx='4' ry='10' fill='#c8c8c8' stroke='#111' stroke-width='2'/>
+<g transform='translate(600,405) scale(1.0)'>
+<polygon points='-62,-96 58,-104 70,-112 70,-62 58,-54 -62,-46' fill='#a2a2a2' stroke='#111' stroke-width='2' stroke-linejoin='round'/>
+<polygon points='58,-104 70,-112 70,-62 58,-54' fill='#767676' stroke='#111' stroke-width='2' stroke-linejoin='round'/>
+<ellipse cx='-48' cy='-72' rx='7' ry='8' fill='#4d4d4d' stroke='#111' stroke-width='1.5'/>
+<ellipse cx='-48' cy='-72' rx='3' ry='3.5' fill='#e4e4e4'/>
+<ellipse cx='44' cy='-78' rx='7' ry='8' fill='#4d4d4d' stroke='#111' stroke-width='1.5'/>
+<ellipse cx='44' cy='-78' rx='3' ry='3.5' fill='#e4e4e4'/>
 </g>
-<line x1='345' y1='470' x2='345' y2='365' stroke='#111' stroke-width='6' stroke-dasharray='14 8' marker-end='url(#ah)'/>
-<line x1='459' y1='322' x2='473' y2='313' stroke='#111' stroke-width='3.5' stroke-linecap='round'/>
-<line x1='462' y1='330' x2='478' y2='330' stroke='#111' stroke-width='3.5' stroke-linecap='round'/>
-<line x1='459' y1='338' x2='473' y2='347' stroke='#111' stroke-width='3.5' stroke-linecap='round'/>
-<text x='486' y='339' font-size='24' fill='#111' font-family='Verdana, DejaVu Sans, Arial, sans-serif' font-weight='bold'>КЛИК!</text>
-<rect x='170' y='530' width='34' height='34' fill='#111'/>
-<text x='187.0' y='555.16' text-anchor='middle' font-size='23.12' fill='white' font-family='Verdana, DejaVu Sans, Arial, sans-serif' font-weight='bold'>5</text>
-<line x1='204' y1='547' x2='318' y2='555' stroke='#111' stroke-width='2'/>
-<circle cx='446.15' cy='500.3' r='38' fill='none' stroke='#111' stroke-width='2'/>
-<line x1='473.15' y1='473.3' x2='665' y2='60' stroke='#111' stroke-width='2'/>
-<line x1='484.15' y1='500.3' x2='665' y2='285' stroke='#111' stroke-width='2'/>
-<rect x='30' y='545' width='60' height='55' fill='white' stroke='#111' stroke-width='3'/>
-<text x='60' y='586' text-anchor='middle' font-size='34' fill='#111' font-family='Verdana, DejaVu Sans, Arial, sans-serif' font-weight='bold'>N</text>
-<rect x='665' y='30' width='428' height='255' fill='white' stroke='#111' stroke-width='3'/>
-<circle cx='690' cy='55' r='15' fill='white' stroke='#111' stroke-width='3'/>
-<text x='690' y='62' text-anchor='middle' font-size='19' fill='#111' font-family='Verdana, DejaVu Sans, Arial, sans-serif' font-weight='bold'>1</text>
-<g transform='translate(775,165) scale(1.0)'>
-<circle r='62' fill='white' stroke='#111' stroke-width='3'/>
-<line x1='55.0' y1='0.0' x2='62.0' y2='0.0' stroke='#111' stroke-width='2'/>
-<line x1='53.6' y1='12.2' x2='60.4' y2='13.8' stroke='#111' stroke-width='2'/>
-<line x1='49.6' y1='23.9' x2='55.9' y2='26.9' stroke='#111' stroke-width='2'/>
-<line x1='43.0' y1='34.3' x2='48.5' y2='38.7' stroke='#111' stroke-width='2'/>
-<line x1='34.3' y1='43.0' x2='38.7' y2='48.5' stroke='#111' stroke-width='2'/>
-<line x1='23.9' y1='49.6' x2='26.9' y2='55.9' stroke='#111' stroke-width='2'/>
-<line x1='12.2' y1='53.6' x2='13.8' y2='60.4' stroke='#111' stroke-width='2'/>
-<line x1='0.0' y1='55.0' x2='0.0' y2='62.0' stroke='#111' stroke-width='2'/>
-<line x1='-12.2' y1='53.6' x2='-13.8' y2='60.4' stroke='#111' stroke-width='2'/>
-<line x1='-23.9' y1='49.6' x2='-26.9' y2='55.9' stroke='#111' stroke-width='2'/>
-<line x1='-34.3' y1='43.0' x2='-38.7' y2='48.5' stroke='#111' stroke-width='2'/>
-<line x1='-43.0' y1='34.3' x2='-48.5' y2='38.7' stroke='#111' stroke-width='2'/>
-<line x1='-49.6' y1='23.9' x2='-55.9' y2='26.9' stroke='#111' stroke-width='2'/>
-<line x1='-53.6' y1='12.2' x2='-60.4' y2='13.8' stroke='#111' stroke-width='2'/>
-<line x1='-55.0' y1='0.0' x2='-62.0' y2='0.0' stroke='#111' stroke-width='2'/>
-<line x1='-53.6' y1='-12.2' x2='-60.4' y2='-13.8' stroke='#111' stroke-width='2'/>
-<line x1='-49.6' y1='-23.9' x2='-55.9' y2='-26.9' stroke='#111' stroke-width='2'/>
-<line x1='-43.0' y1='-34.3' x2='-48.5' y2='-38.7' stroke='#111' stroke-width='2'/>
-<line x1='-34.3' y1='-43.0' x2='-38.7' y2='-48.5' stroke='#111' stroke-width='2'/>
-<line x1='-23.9' y1='-49.6' x2='-26.9' y2='-55.9' stroke='#111' stroke-width='2'/>
-<line x1='-12.2' y1='-53.6' x2='-13.8' y2='-60.4' stroke='#111' stroke-width='2'/>
-<line x1='-0.0' y1='-55.0' x2='-0.0' y2='-62.0' stroke='#111' stroke-width='2'/>
-<line x1='12.2' y1='-53.6' x2='13.8' y2='-60.4' stroke='#111' stroke-width='2'/>
-<line x1='23.9' y1='-49.6' x2='26.9' y2='-55.9' stroke='#111' stroke-width='2'/>
-<line x1='34.3' y1='-43.0' x2='38.7' y2='-48.5' stroke='#111' stroke-width='2'/>
-<line x1='43.0' y1='-34.3' x2='48.5' y2='-38.7' stroke='#111' stroke-width='2'/>
-<line x1='49.6' y1='-23.9' x2='55.9' y2='-26.9' stroke='#111' stroke-width='2'/>
-<line x1='53.6' y1='-12.2' x2='60.4' y2='-13.8' stroke='#111' stroke-width='2'/>
-<circle r='46' fill='#f2f2f2' stroke='#111' stroke-width='2'/>
-<circle r='15' fill='#c8c8c8' stroke='#111' stroke-width='2.5'/>
-<rect x='-2.5' y='-10' width='5' height='20' fill='#111'/>
-<rect x='-11' y='-6' width='22' height='54' rx='9' fill='white' stroke='#111' stroke-width='2.5' transform='rotate(180)'/>
-<circle cx='0' cy='-34' r='5' fill='white' stroke='#111' stroke-width='2.5'/>
+<polygon points='578.0,319.0 591.5,309.1 635.5,309.1 622.0,319.0' fill='#cfcfcf' stroke='#111' stroke-width='2' stroke-linejoin='round'/>
+<polygon points='622.0,319.0 635.5,309.1 635.5,395.1 622.0,405.0' fill='#767676' stroke='#111' stroke-width='2' stroke-linejoin='round'/>
+<rect x='578.0' y='319.0' width='44.0' height='86.0' fill='#a2a2a2' stroke='#111' stroke-width='2'/>
+<g transform='translate(600,405) scale(1.0)'>
+<circle cx='4' cy='-58' r='6' fill='#767676' stroke='#111' stroke-width='1.5'/>
+<polygon points='-12,0 12,0 18,-4 -6,-4' fill='#111'/>
 </g>
-<path d='M704.0,124.0 A82,82 0 0 1 767.9,83.3' fill='none' stroke='#111' stroke-width='5' marker-end='url(#ah)'/>
-<g transform='translate(840,70) scale(0.9)'>
-<path d='M10,-2 V-20 A10,10 0 0 0 -10,-20 V-14' fill='none' stroke='#111' stroke-width='5'/>
-<rect x='-16' y='-4' width='32' height='26' rx='4' fill='#111'/>
-<circle cx='0' cy='7' r='4' fill='white'/><rect x='-1.5' y='8' width='3' height='8' fill='white'/>
+<line x1='584' y1='462' x2='589.2' y2='410' stroke='#111' stroke-width='1.2'/>
+<line x1='608' y1='462' x2='610.8' y2='410' stroke='#111' stroke-width='1.2'/>
+<g transform='translate(596,470) scale(-1.0,1.0)'>
+<path d='M-5,140 C-10,235 -135,240 -140,62' fill='none' stroke='#111' stroke-width='40'/>
+<path d='M-5,140 C-10,235 -135,240 -140,62' fill='none' stroke='#767676' stroke-width='35'/>
+<path d='M-5,140 C-10,235 -135,240 -140,62' fill='none' stroke='#a2a2a2' stroke-width='22.0' transform='translate(-3,-2)'/>
+<path d='M-5,140 C-10,235 -135,240 -140,62' fill='none' stroke='#e4e4e4' stroke-width='5.6' transform='translate(-7,-5)'/>
+<rect x='-156' y='50' width='32' height='18' fill='#a2a2a2' stroke='#111' stroke-width='2.5'/>
+<rect x='-152' y='36' width='24' height='16' fill='#767676' stroke='#111' stroke-width='2'/>
 </g>
-<line x1='858' y1='165' x2='892' y2='165' stroke='#111' stroke-width='5' marker-end='url(#ah)'/>
-<circle cx='915' cy='55' r='15' fill='white' stroke='#111' stroke-width='3'/>
-<text x='915' y='62' text-anchor='middle' font-size='19' fill='#111' font-family='Verdana, DejaVu Sans, Arial, sans-serif' font-weight='bold'>2</text>
-<g transform='translate(1000,165) scale(1.0)'>
-<circle r='62' fill='white' stroke='#111' stroke-width='3'/>
-<line x1='55.0' y1='0.0' x2='62.0' y2='0.0' stroke='#111' stroke-width='2'/>
-<line x1='53.6' y1='12.2' x2='60.4' y2='13.8' stroke='#111' stroke-width='2'/>
-<line x1='49.6' y1='23.9' x2='55.9' y2='26.9' stroke='#111' stroke-width='2'/>
-<line x1='43.0' y1='34.3' x2='48.5' y2='38.7' stroke='#111' stroke-width='2'/>
-<line x1='34.3' y1='43.0' x2='38.7' y2='48.5' stroke='#111' stroke-width='2'/>
-<line x1='23.9' y1='49.6' x2='26.9' y2='55.9' stroke='#111' stroke-width='2'/>
-<line x1='12.2' y1='53.6' x2='13.8' y2='60.4' stroke='#111' stroke-width='2'/>
-<line x1='0.0' y1='55.0' x2='0.0' y2='62.0' stroke='#111' stroke-width='2'/>
-<line x1='-12.2' y1='53.6' x2='-13.8' y2='60.4' stroke='#111' stroke-width='2'/>
-<line x1='-23.9' y1='49.6' x2='-26.9' y2='55.9' stroke='#111' stroke-width='2'/>
-<line x1='-34.3' y1='43.0' x2='-38.7' y2='48.5' stroke='#111' stroke-width='2'/>
-<line x1='-43.0' y1='34.3' x2='-48.5' y2='38.7' stroke='#111' stroke-width='2'/>
-<line x1='-49.6' y1='23.9' x2='-55.9' y2='26.9' stroke='#111' stroke-width='2'/>
-<line x1='-53.6' y1='12.2' x2='-60.4' y2='13.8' stroke='#111' stroke-width='2'/>
-<line x1='-55.0' y1='0.0' x2='-62.0' y2='0.0' stroke='#111' stroke-width='2'/>
-<line x1='-53.6' y1='-12.2' x2='-60.4' y2='-13.8' stroke='#111' stroke-width='2'/>
-<line x1='-49.6' y1='-23.9' x2='-55.9' y2='-26.9' stroke='#111' stroke-width='2'/>
-<line x1='-43.0' y1='-34.3' x2='-48.5' y2='-38.7' stroke='#111' stroke-width='2'/>
-<line x1='-34.3' y1='-43.0' x2='-38.7' y2='-48.5' stroke='#111' stroke-width='2'/>
-<line x1='-23.9' y1='-49.6' x2='-26.9' y2='-55.9' stroke='#111' stroke-width='2'/>
-<line x1='-12.2' y1='-53.6' x2='-13.8' y2='-60.4' stroke='#111' stroke-width='2'/>
-<line x1='-0.0' y1='-55.0' x2='-0.0' y2='-62.0' stroke='#111' stroke-width='2'/>
-<line x1='12.2' y1='-53.6' x2='13.8' y2='-60.4' stroke='#111' stroke-width='2'/>
-<line x1='23.9' y1='-49.6' x2='26.9' y2='-55.9' stroke='#111' stroke-width='2'/>
-<line x1='34.3' y1='-43.0' x2='38.7' y2='-48.5' stroke='#111' stroke-width='2'/>
-<line x1='43.0' y1='-34.3' x2='48.5' y2='-38.7' stroke='#111' stroke-width='2'/>
-<line x1='49.6' y1='-23.9' x2='55.9' y2='-26.9' stroke='#111' stroke-width='2'/>
-<line x1='53.6' y1='-12.2' x2='60.4' y2='-13.8' stroke='#111' stroke-width='2'/>
-<circle r='46' fill='#f2f2f2' stroke='#111' stroke-width='2'/>
-<circle r='15' fill='#c8c8c8' stroke='#111' stroke-width='2.5'/>
-<rect x='-2.5' y='-10' width='5' height='20' fill='#111'/>
-<rect x='-11' y='-41' width='22' height='15' rx='3' fill='#d62828' stroke='#111' stroke-width='2.5'/>
+<circle cx='736.0' cy='488.0' r='32.0' fill='url(#ballg)' stroke='#111' stroke-width='2.5'/>
+<polygon points='584.0,470 593.0,463.4 617.0,463.4 608.0,470' fill='#cfcfcf' stroke='#111' stroke-width='2' stroke-linejoin='round'/>
+<polygon points='608.0,470 617.0,463.4 617.0,555.4 608.0,562.0' fill='#767676' stroke='#111' stroke-width='2' stroke-linejoin='round'/>
+<rect x='584.0' y='470' width='24.0' height='92.0' fill='#a2a2a2' stroke='#111' stroke-width='2'/>
+<circle cx='596' cy='494.0' r='4.5' fill='#4d4d4d' stroke='#111' stroke-width='1.5'/>
+<circle cx='596' cy='514.0' r='4.5' fill='#4d4d4d' stroke='#111' stroke-width='1.5'/>
+<polygon points='566.0,558.0 576.5,550.3 636.5,550.3 626.0,558.0' fill='#cfcfcf' stroke='#111' stroke-width='2' stroke-linejoin='round'/>
+<polygon points='626.0,558.0 636.5,550.3 636.5,614.3 626.0,622.0' fill='#767676' stroke='#111' stroke-width='2' stroke-linejoin='round'/>
+<rect x='566.0' y='558.0' width='60.0' height='64.0' fill='#a2a2a2' stroke='#111' stroke-width='2'/>
+<circle cx='610.0' cy='574.0' r='5.0' fill='#767676' stroke='#111' stroke-width='1.5'/>
+<ellipse cx='555.0' cy='588.0' rx='10.0' ry='34.0' fill='#767676' stroke='#111' stroke-width='2'/>
+<rect x='537.0' y='554.0' width='18.0' height='68.0' fill='#a2a2a2'/>
+<line x1='535.0' y1='554.7' x2='555.0' y2='554.7' stroke='#4d4d4d' stroke-width='1.0'/>
+<line x1='533.2' y1='556.6' x2='555.0' y2='556.6' stroke='#4d4d4d' stroke-width='1.0'/>
+<line x1='531.4' y1='559.7' x2='555.0' y2='559.7' stroke='#4d4d4d' stroke-width='1.0'/>
+<line x1='529.9' y1='564.0' x2='555.0' y2='564.0' stroke='#767676' stroke-width='1.0'/>
+<line x1='528.7' y1='569.1' x2='555.0' y2='569.1' stroke='#767676' stroke-width='1.0'/>
+<line x1='527.8' y1='575.0' x2='555.0' y2='575.0' stroke='#767676' stroke-width='1.0'/>
+<line x1='527.2' y1='581.4' x2='555.0' y2='581.4' stroke='#767676' stroke-width='1.0'/>
+<line x1='527.0' y1='588.0' x2='555.0' y2='588.0' stroke='#767676' stroke-width='1.0'/>
+<line x1='527.2' y1='594.6' x2='555.0' y2='594.6' stroke='#767676' stroke-width='1.0'/>
+<line x1='527.8' y1='601.0' x2='555.0' y2='601.0' stroke='#767676' stroke-width='1.0'/>
+<line x1='528.7' y1='606.9' x2='555.0' y2='606.9' stroke='#767676' stroke-width='1.0'/>
+<line x1='529.9' y1='612.0' x2='555.0' y2='612.0' stroke='#767676' stroke-width='1.0'/>
+<line x1='531.4' y1='616.3' x2='555.0' y2='616.3' stroke='#4d4d4d' stroke-width='1.0'/>
+<line x1='533.2' y1='619.4' x2='555.0' y2='619.4' stroke='#4d4d4d' stroke-width='1.0'/>
+<line x1='535.0' y1='621.3' x2='555.0' y2='621.3' stroke='#4d4d4d' stroke-width='1.0'/>
+<line x1='537.0' y1='554.0' x2='555.0' y2='554.0' stroke='#111' stroke-width='2'/>
+<line x1='537.0' y1='622.0' x2='555.0' y2='622.0' stroke='#111' stroke-width='2'/>
+<ellipse cx='537.0' cy='588.0' rx='10.0' ry='34.0' fill='#cfcfcf' stroke='#111' stroke-width='2.2'/>
+<ellipse cx='537.0' cy='588.0' rx='7.2' ry='24.5' fill='#e4e4e4' stroke='#111' stroke-width='1.6'/>
+<ellipse cx='537.0' cy='588.0' rx='2.6' ry='8.2' fill='#a2a2a2' stroke='#111' stroke-width='1.8'/>
+<rect x='536.5' y='582.9' width='1.0' height='10.2' fill='#111'/>
+<line x1='650' y1='545' x2='650.0' y2='430.2' stroke='#111' stroke-width='7' stroke-dasharray='12 6'/>
+<polygon points='650.0,412.0 662.1,432.5 637.9,432.5' fill='#111'/>
+<rect x='770' y='690' width='31' height='30' fill='#111'/>
+<text x='785.5' y='713' text-anchor='middle' font-size='21' fill='white' font-family='Verdana, DejaVu Sans, Arial, sans-serif' font-weight='bold'>5</text>
+<line x1='770' y1='705' x2='728' y2='676' stroke='#111' stroke-width='1.6'/>
+<circle cx='537.0' cy='588.0' r='30' fill='none' stroke='#111' stroke-width='1.6'/>
+<line x1='516.0' y1='567.0' x2='400' y2='370' stroke='#111' stroke-width='1.6'/>
+<line x1='516.0' y1='609.0' x2='400' y2='680' stroke='#111' stroke-width='1.6'/>
+<rect x='40' y='370' width='360' height='310' fill='white' stroke='#111' stroke-width='2.5'/>
+<g clip-path='url(#insL)'>
+<polygon points='266,330 282.5,317.9 324.5,317.9 308,330' fill='#cfcfcf' stroke='#111' stroke-width='2' stroke-linejoin='round'/>
+<polygon points='308,330 324.5,317.9 324.5,457.9 308,470' fill='#767676' stroke='#111' stroke-width='2' stroke-linejoin='round'/>
+<rect x='266' y='330' width='42' height='140' fill='#a2a2a2' stroke='#111' stroke-width='2'/>
+<circle cx='287' cy='400' r='7' fill='#4d4d4d' stroke='#111' stroke-width='1.5'/>
+<circle cx='287' cy='432' r='7' fill='#4d4d4d' stroke='#111' stroke-width='1.5'/>
+<path d='M320,585 C330,660 380,690 420,690' fill='none' stroke='#111' stroke-width='70'/>
+<path d='M320,585 C330,660 380,690 420,690' fill='none' stroke='#767676' stroke-width='65'/>
+<path d='M320,585 C330,660 380,690 420,690' fill='none' stroke='#a2a2a2' stroke-width='38.5' transform='translate(-3,-2)'/>
+<path d='M320,585 C330,660 380,690 420,690' fill='none' stroke='#e4e4e4' stroke-width='9.8' transform='translate(-7,-5)'/>
+<polygon points='232,470 257.5,451.3 377.5,451.3 352,470' fill='#cfcfcf' stroke='#111' stroke-width='2' stroke-linejoin='round'/>
+<polygon points='352,470 377.5,451.3 377.5,571.3 352,590' fill='#767676' stroke='#111' stroke-width='2' stroke-linejoin='round'/>
+<rect x='232' y='470' width='120' height='120' fill='#a2a2a2' stroke='#111' stroke-width='2'/>
+<ellipse cx='232' cy='530' rx='40' ry='86' fill='#767676' stroke='#111' stroke-width='2'/>
+<rect x='176' y='444' width='56' height='172' fill='#a2a2a2'/>
+<line x1='168.2' y1='445.7' x2='232.0' y2='445.7' stroke='#4d4d4d' stroke-width='2.1'/>
+<line x1='160.7' y1='450.5' x2='232.0' y2='450.5' stroke='#4d4d4d' stroke-width='2.1'/>
+<line x1='153.8' y1='458.5' x2='232.0' y2='458.5' stroke='#4d4d4d' stroke-width='2.1'/>
+<line x1='147.7' y1='469.2' x2='232.0' y2='469.2' stroke='#767676' stroke-width='2.1'/>
+<line x1='142.7' y1='482.2' x2='232.0' y2='482.2' stroke='#767676' stroke-width='2.1'/>
+<line x1='139.0' y1='497.1' x2='232.0' y2='497.1' stroke='#767676' stroke-width='2.1'/>
+<line x1='136.8' y1='513.2' x2='232.0' y2='513.2' stroke='#767676' stroke-width='2.1'/>
+<line x1='136.0' y1='530.0' x2='232.0' y2='530.0' stroke='#767676' stroke-width='2.1'/>
+<line x1='136.8' y1='546.8' x2='232.0' y2='546.8' stroke='#767676' stroke-width='2.1'/>
+<line x1='139.0' y1='562.9' x2='232.0' y2='562.9' stroke='#767676' stroke-width='2.1'/>
+<line x1='142.7' y1='577.8' x2='232.0' y2='577.8' stroke='#767676' stroke-width='2.1'/>
+<line x1='147.7' y1='590.8' x2='232.0' y2='590.8' stroke='#767676' stroke-width='2.1'/>
+<line x1='153.8' y1='601.5' x2='232.0' y2='601.5' stroke='#4d4d4d' stroke-width='2.1'/>
+<line x1='160.7' y1='609.5' x2='232.0' y2='609.5' stroke='#4d4d4d' stroke-width='2.1'/>
+<line x1='168.2' y1='614.3' x2='232.0' y2='614.3' stroke='#4d4d4d' stroke-width='2.1'/>
+<line x1='176' y1='444' x2='232' y2='444' stroke='#111' stroke-width='2'/>
+<line x1='176' y1='616' x2='232' y2='616' stroke='#111' stroke-width='2'/>
+<ellipse cx='176' cy='530' rx='40' ry='86' fill='#cfcfcf' stroke='#111' stroke-width='2.2'/>
+<ellipse cx='176' cy='530' rx='28.8' ry='61.9' fill='#e4e4e4' stroke='#111' stroke-width='1.6'/>
+<ellipse cx='176' cy='530' rx='10.4' ry='20.6' fill='#a2a2a2' stroke='#111' stroke-width='1.8'/>
+<rect x='174.0' y='517.1' width='4.0' height='25.8' fill='#111'/>
+<g transform='translate(176,530) rotate(0) scale(1.4)'>
+<path d='M0,-4 H34 V-1 H38 V3 H34 V5 H0 Z' fill='#e4e4e4' stroke='#111' stroke-width='2' stroke-linejoin='round'/>
+<path d='M-52,-16 Q-56,0 -52,16 L-6,12 Q0,0 -6,-12 Z' fill='#cfcfcf' stroke='#111' stroke-width='2.2' stroke-linejoin='round'/>
+<circle cx='-40' cy='0' r='5' fill='white' stroke='#111' stroke-width='2'/>
+<path d='M-50,-10 Q-52,0 -50,10' fill='none' stroke='#e4e4e4' stroke-width='2'/>
 </g>
-<path d='M924.8,137.6 A80,80 0 0 1 1069.3,125.0' fill='none' stroke='#111' stroke-width='6' marker-end='url(#ah)'/>
-<path d='M1069.3,205.0 A80,80 0 0 1 930.7,205.0' fill='none' stroke='#111' stroke-width='6' marker-end='url(#ah)'/>
-<rect x='665' y='300' width='428' height='300' fill='white' stroke='#111' stroke-width='3'/>
-<circle cx='690' cy='325' r='15' fill='white' stroke='#111' stroke-width='3'/>
-<text x='690' y='332' text-anchor='middle' font-size='19' fill='#111' font-family='Verdana, DejaVu Sans, Arial, sans-serif' font-weight='bold'>3</text>
-<g transform='translate(755,450) scale(0.8709677419354839)'>
-<circle r='62' fill='white' stroke='#111' stroke-width='3'/>
-<line x1='55.0' y1='0.0' x2='62.0' y2='0.0' stroke='#111' stroke-width='2'/>
-<line x1='53.6' y1='12.2' x2='60.4' y2='13.8' stroke='#111' stroke-width='2'/>
-<line x1='49.6' y1='23.9' x2='55.9' y2='26.9' stroke='#111' stroke-width='2'/>
-<line x1='43.0' y1='34.3' x2='48.5' y2='38.7' stroke='#111' stroke-width='2'/>
-<line x1='34.3' y1='43.0' x2='38.7' y2='48.5' stroke='#111' stroke-width='2'/>
-<line x1='23.9' y1='49.6' x2='26.9' y2='55.9' stroke='#111' stroke-width='2'/>
-<line x1='12.2' y1='53.6' x2='13.8' y2='60.4' stroke='#111' stroke-width='2'/>
-<line x1='0.0' y1='55.0' x2='0.0' y2='62.0' stroke='#111' stroke-width='2'/>
-<line x1='-12.2' y1='53.6' x2='-13.8' y2='60.4' stroke='#111' stroke-width='2'/>
-<line x1='-23.9' y1='49.6' x2='-26.9' y2='55.9' stroke='#111' stroke-width='2'/>
-<line x1='-34.3' y1='43.0' x2='-38.7' y2='48.5' stroke='#111' stroke-width='2'/>
-<line x1='-43.0' y1='34.3' x2='-48.5' y2='38.7' stroke='#111' stroke-width='2'/>
-<line x1='-49.6' y1='23.9' x2='-55.9' y2='26.9' stroke='#111' stroke-width='2'/>
-<line x1='-53.6' y1='12.2' x2='-60.4' y2='13.8' stroke='#111' stroke-width='2'/>
-<line x1='-55.0' y1='0.0' x2='-62.0' y2='0.0' stroke='#111' stroke-width='2'/>
-<line x1='-53.6' y1='-12.2' x2='-60.4' y2='-13.8' stroke='#111' stroke-width='2'/>
-<line x1='-49.6' y1='-23.9' x2='-55.9' y2='-26.9' stroke='#111' stroke-width='2'/>
-<line x1='-43.0' y1='-34.3' x2='-48.5' y2='-38.7' stroke='#111' stroke-width='2'/>
-<line x1='-34.3' y1='-43.0' x2='-38.7' y2='-48.5' stroke='#111' stroke-width='2'/>
-<line x1='-23.9' y1='-49.6' x2='-26.9' y2='-55.9' stroke='#111' stroke-width='2'/>
-<line x1='-12.2' y1='-53.6' x2='-13.8' y2='-60.4' stroke='#111' stroke-width='2'/>
-<line x1='-0.0' y1='-55.0' x2='-0.0' y2='-62.0' stroke='#111' stroke-width='2'/>
-<line x1='12.2' y1='-53.6' x2='13.8' y2='-60.4' stroke='#111' stroke-width='2'/>
-<line x1='23.9' y1='-49.6' x2='26.9' y2='-55.9' stroke='#111' stroke-width='2'/>
-<line x1='34.3' y1='-43.0' x2='38.7' y2='-48.5' stroke='#111' stroke-width='2'/>
-<line x1='43.0' y1='-34.3' x2='48.5' y2='-38.7' stroke='#111' stroke-width='2'/>
-<line x1='49.6' y1='-23.9' x2='55.9' y2='-26.9' stroke='#111' stroke-width='2'/>
-<line x1='53.6' y1='-12.2' x2='60.4' y2='-13.8' stroke='#111' stroke-width='2'/>
-<circle r='46' fill='#f2f2f2' stroke='#111' stroke-width='2'/>
-<circle r='15' fill='#c8c8c8' stroke='#111' stroke-width='2.5'/>
-<rect x='-2.5' y='-10' width='5' height='20' fill='#111'/>
-<rect x='-11' y='-41' width='22' height='15' rx='3' fill='#2a9d3a' stroke='#111' stroke-width='2.5'/>
+<path d='M139.7,498.7 L140.5,496.0 L141.3,493.3 L142.1,490.6 L143.0,488.1 L144.0,485.6 L145.0,483.2 L146.1,480.8 L147.2,478.6 L148.4,476.4 L149.6,474.4 L150.9,472.4 L152.2,470.5 L153.6,468.7 L155.0,467.1 L156.4,465.5 L157.8,464.1 L159.3,462.7 L160.9,461.5 L162.4,460.4 L164.0,459.4 L165.6,458.6 L167.2,457.8 L168.8,457.2 L170.4,456.7 L172.1,456.4 L173.7,456.1 L175.4,456.0 L177.0,456.0 L178.7,456.2 L180.4,456.4 L182.0,456.8 L183.6,457.4 L185.3,458.0 L186.9,458.8 L188.4,459.7 L190.0,460.7 L191.5,461.8' fill='none' stroke='#111' stroke-width='5' stroke-dasharray='9 5'/>
+<polygon points='198.7,468.4 183.0,465.0 194.0,453.1' fill='#111'/>
+<path d='M135.9,652.4 L131.0,648.9 L126.4,645.1 L121.9,640.9 L117.5,636.4 L113.4,631.5 L109.4,626.3 L105.7,620.8 L102.2,615.0 L98.9,608.9 L95.9,602.5 L93.1,596.0 L90.6,589.2 L88.4,582.2 L86.4,575.1 L84.8,567.8 L83.4,560.4 L82.4,552.9 L81.6,545.3 L81.2,537.7 L81.0,530.0 L81.2,522.3 L81.6,514.7 L82.4,507.1 L83.4,499.6 L84.8,492.2 L86.4,484.9 L88.4,477.8 L90.6,470.8 L93.1,464.0 L95.9,457.5 L98.9,451.1 L102.2,445.0 L105.7,439.2 L109.4,433.7 L113.4,428.5 L117.5,423.6 L121.9,419.1' fill='none' stroke='#111' stroke-width='7' stroke-dasharray='9 5'/>
+<polygon points='144.3,400.8 136.5,421.8 122.1,404.2' fill='#111'/>
 </g>
-<circle cx='755' cy='545' r='20' fill='#2a9d3a'/>
-<polyline points='746.1111111111111,545 752.7777777777778,552.7777777777778 765.0,537.2222222222222' fill='none' stroke='white' stroke-width='5.555555555555555' stroke-linecap='round' stroke-linejoin='round'/>
-<line x1='900' y1='385' x2='1080' y2='385' stroke='#111' stroke-width='3'/>
-<g transform='translate(1010,470) scale(0.85)'>
-<polygon points='-38,-72 38,-76 38,-50 -38,-46' fill='#e2e2e2' stroke='#111' stroke-width='3' stroke-linejoin='round'/>
-<polygon points='24,-82 36,-90 36,-8 24,0' fill='#c8c8c8' stroke='#111' stroke-width='3' stroke-linejoin='round'/>
-<rect x='-24' y='-82' width='48' height='82' fill='white' stroke='#111' stroke-width='3'/>
-<circle cx='-12' cy='-62' r='5' fill='#c8c8c8' stroke='#111' stroke-width='2'/><circle cx='12' cy='-62' r='5' fill='#c8c8c8' stroke='#111' stroke-width='2'/>
-<ellipse cx='4' cy='0' rx='16' ry='5' fill='#111'/>
+<circle cx='604' cy='395' r='24' fill='none' stroke='#111' stroke-width='1.6'/>
+<line x1='626' y1='386' x2='785' y2='355' stroke='#111' stroke-width='1.6'/>
+<line x1='626' y1='404' x2='785' y2='470' stroke='#111' stroke-width='1.6'/>
+<rect x='785' y='355' width='298' height='325' fill='white' stroke='#111' stroke-width='2.5'/>
+<g clip-path='url(#insR)'>
+<polygon points='930,330 1080,320 1095,310 1095,390 1080,400 930,410' fill='#a2a2a2' stroke='#111' stroke-width='2'/>
+<polygon points='975,340 994.5,325.7 1060.5,325.7 1041,340' fill='#cfcfcf' stroke='#111' stroke-width='2' stroke-linejoin='round'/>
+<polygon points='1041,340 1060.5,325.7 1060.5,445.7 1041,460' fill='#767676' stroke='#111' stroke-width='2' stroke-linejoin='round'/>
+<rect x='975' y='340' width='66' height='120' fill='#a2a2a2' stroke='#111' stroke-width='2'/>
+<path d='M1040,568 C1050,640 1090,670 1120,670' fill='none' stroke='#111' stroke-width='64'/>
+<path d='M1040,568 C1050,640 1090,670 1120,670' fill='none' stroke='#767676' stroke-width='59'/>
+<path d='M1040,568 C1050,640 1090,670 1120,670' fill='none' stroke='#a2a2a2' stroke-width='35.2' transform='translate(-3,-2)'/>
+<path d='M1040,568 C1050,640 1090,670 1120,670' fill='none' stroke='#e4e4e4' stroke-width='9.0' transform='translate(-7,-5)'/>
+<polygon points='950,462 972.5,445.5 1090.5,445.5 1068,462' fill='#cfcfcf' stroke='#111' stroke-width='2' stroke-linejoin='round'/>
+<polygon points='1068,462 1090.5,445.5 1090.5,555.5 1068,572' fill='#767676' stroke='#111' stroke-width='2' stroke-linejoin='round'/>
+<rect x='950' y='462' width='118' height='110' fill='#a2a2a2' stroke='#111' stroke-width='2'/>
+<line x1='950' y1='462' x2='1068' y2='462' stroke='#111' stroke-width='3.5'/>
+<ellipse cx='950' cy='517' rx='34' ry='74' fill='#767676' stroke='#111' stroke-width='2'/>
+<rect x='898' y='443' width='52' height='148' fill='#a2a2a2'/>
+<line x1='891.4' y1='444.4' x2='950.0' y2='444.4' stroke='#4d4d4d' stroke-width='1.9'/>
+<line x1='885.0' y1='448.6' x2='950.0' y2='448.6' stroke='#4d4d4d' stroke-width='1.9'/>
+<line x1='879.1' y1='455.5' x2='950.0' y2='455.5' stroke='#4d4d4d' stroke-width='1.9'/>
+<line x1='874.0' y1='464.7' x2='950.0' y2='464.7' stroke='#767676' stroke-width='1.9'/>
+<line x1='869.7' y1='475.9' x2='950.0' y2='475.9' stroke='#767676' stroke-width='1.9'/>
+<line x1='866.6' y1='488.7' x2='950.0' y2='488.7' stroke='#767676' stroke-width='1.9'/>
+<line x1='864.7' y1='502.6' x2='950.0' y2='502.6' stroke='#767676' stroke-width='1.9'/>
+<line x1='864.0' y1='517.0' x2='950.0' y2='517.0' stroke='#767676' stroke-width='1.9'/>
+<line x1='864.7' y1='531.4' x2='950.0' y2='531.4' stroke='#767676' stroke-width='1.9'/>
+<line x1='866.6' y1='545.3' x2='950.0' y2='545.3' stroke='#767676' stroke-width='1.9'/>
+<line x1='869.7' y1='558.1' x2='950.0' y2='558.1' stroke='#767676' stroke-width='1.9'/>
+<line x1='874.0' y1='569.3' x2='950.0' y2='569.3' stroke='#767676' stroke-width='1.9'/>
+<line x1='879.1' y1='578.5' x2='950.0' y2='578.5' stroke='#4d4d4d' stroke-width='1.9'/>
+<line x1='885.0' y1='585.4' x2='950.0' y2='585.4' stroke='#4d4d4d' stroke-width='1.9'/>
+<line x1='891.4' y1='589.6' x2='950.0' y2='589.6' stroke='#4d4d4d' stroke-width='1.9'/>
+<line x1='898' y1='443' x2='950' y2='443' stroke='#111' stroke-width='2'/>
+<line x1='898' y1='591' x2='950' y2='591' stroke='#111' stroke-width='2'/>
+<ellipse cx='898' cy='517' rx='34' ry='74' fill='#cfcfcf' stroke='#111' stroke-width='2.2'/>
+<ellipse cx='898' cy='517' rx='24.5' ry='53.3' fill='#e4e4e4' stroke='#111' stroke-width='1.6'/>
+<ellipse cx='898' cy='517' rx='8.8' ry='17.8' fill='#a2a2a2' stroke='#111' stroke-width='1.8'/>
+<rect x='896.3' y='505.9' width='3.4' height='22.2' fill='#111'/>
+<path d='M924.0,488.0 L923.2,485.5 L922.3,483.1 L921.4,480.8 L920.5,478.6 L919.4,476.4 L918.4,474.4 L917.2,472.5 L916.1,470.7 L914.8,469.0 L913.6,467.4 L912.3,466.0 L910.9,464.7 L909.5,463.5 L908.1,462.4 L906.7,461.5 L905.3,460.7 L903.8,460.1 L902.3,459.6 L900.8,459.3 L899.3,459.1 L897.8,459.0 L896.3,459.1 L894.8,459.3 L893.3,459.7 L891.8,460.2 L890.4,460.9 L888.9,461.7 L887.5,462.7 L886.1,463.8 L884.7,465.0 L883.4,466.3 L882.1,467.8 L880.8,469.4 L879.6,471.1 L878.5,473.0 L877.3,474.9 L876.3,477.0' fill='none' stroke='#111' stroke-width='5' stroke-dasharray='9 5'/>
+<polygon points='871.7,487.8 869.6,471.9 884.6,478.3' fill='#111'/>
+<g transform='translate(872,648) rotate(0) scale(1.0)'>
+<path d='M0,-4 H34 V-1 H38 V3 H34 V5 H0 Z' fill='#e4e4e4' stroke='#111' stroke-width='2' stroke-linejoin='round'/>
+<path d='M-52,-16 Q-56,0 -52,16 L-6,12 Q0,0 -6,-12 Z' fill='#cfcfcf' stroke='#111' stroke-width='2.2' stroke-linejoin='round'/>
+<circle cx='-40' cy='0' r='5' fill='white' stroke='#111' stroke-width='2'/>
+<path d='M-50,-10 Q-52,0 -50,10' fill='none' stroke='#e4e4e4' stroke-width='2'/>
 </g>
-<g transform='translate(1006,402) scale(0.85)'>
-<path d='M-5,140 C-10,235 -135,240 -140,62' fill='none' stroke='#111' stroke-width='42'/>
-<path d='M-5,140 C-10,235 -135,240 -140,62' fill='none' stroke='white' stroke-width='35'/>
-<path d='M-5,140 C-10,235 -135,240 -140,62' fill='none' stroke='#e2e2e2' stroke-width='12' transform='translate(5,4)'/>
-<rect x='-156' y='52' width='32' height='16' rx='2' fill='white' stroke='#111' stroke-width='3.5'/>
-<circle cx='-140' cy='22' r='33' fill='white' stroke='#111' stroke-width='3.5'/>
-<path d='M-160,8 A22,22 0 0 1 -146,-4' fill='none' stroke='#c8c8c8' stroke-width='5' stroke-linecap='round'/>
-<polygon points='30,88 41,80 41,144 30,152' fill='#c8c8c8' stroke='#111' stroke-width='3' stroke-linejoin='round'/>
-<polygon points='-30,88 -19,80 41,80 30,88' fill='#f2f2f2' stroke='#111' stroke-width='3' stroke-linejoin='round'/>
-<rect x='-30' y='88' width='60' height='64' rx='4' fill='white' stroke='#111' stroke-width='3'/>
-<rect x='-21' y='110' width='18' height='14' rx='3' fill='#2a9d3a' stroke='#111' stroke-width='2.5'/>
-<ellipse cx='45' cy='118' rx='10' ry='34' fill='#e2e2e2' stroke='#111' stroke-width='3'/>
-<rect x='45' y='84' width='14' height='68' fill='#e2e2e2' stroke='none'/>
-<line x1='46' y1='90' x2='58' y2='90' stroke='#111' stroke-width='1.5'/>
-<line x1='46' y1='98' x2='58' y2='98' stroke='#111' stroke-width='1.5'/>
-<line x1='46' y1='106' x2='58' y2='106' stroke='#111' stroke-width='1.5'/>
-<line x1='46' y1='114' x2='58' y2='114' stroke='#111' stroke-width='1.5'/>
-<line x1='46' y1='122' x2='58' y2='122' stroke='#111' stroke-width='1.5'/>
-<line x1='46' y1='130' x2='58' y2='130' stroke='#111' stroke-width='1.5'/>
-<line x1='46' y1='138' x2='58' y2='138' stroke='#111' stroke-width='1.5'/>
-<line x1='46' y1='146' x2='58' y2='146' stroke='#111' stroke-width='1.5'/>
-<line x1='45' y1='84' x2='59' y2='84' stroke='#111' stroke-width='3'/><line x1='45' y1='152' x2='59' y2='152' stroke='#111' stroke-width='3'/>
-<ellipse cx='59' cy='118' rx='10' ry='34' fill='white' stroke='#111' stroke-width='3'/>
-<ellipse cx='60' cy='118' rx='4' ry='10' fill='#c8c8c8' stroke='#111' stroke-width='2'/>
+<line x1='888' y1='592' x2='872.8' y2='616.9' stroke='#111' stroke-width='5' stroke-dasharray='12 6'/>
+<polygon points='866.0,628.0 866.2,611.0 881.0,620.0' fill='#111'/>
 </g>
-<line x1='1062' y1='548' x2='1036' y2='475' stroke='#111' stroke-width='2'/>
-<text x='1062' y='568' text-anchor='middle' font-size='17' fill='#111' font-family='Verdana, DejaVu Sans, Arial, sans-serif' font-weight='bold'>0 мм</text>
-<line x1='845' y1='395' x2='845' y2='470' stroke='#111' stroke-width='5' marker-start='url(#ah)' marker-end='url(#ah)'/>
-<circle cx='845' cy='510' r='18' fill='#2a9d3a'/>
-<polyline points='837.0,510 843.0,517.0 854.0,503.0' fill='none' stroke='white' stroke-width='5.0' stroke-linecap='round' stroke-linejoin='round'/>
-<rect x='30' y='615' width='360' height='150' fill='white' stroke='#111' stroke-width='3'/>
-<circle cx='55' cy='640' r='15' fill='white' stroke='#111' stroke-width='3'/>
-<text x='55' y='647' text-anchor='middle' font-size='19' fill='#111' font-family='Verdana, DejaVu Sans, Arial, sans-serif' font-weight='bold'>4</text>
-<g transform='translate(120,698) scale(0.7741935483870968)'>
-<circle r='62' fill='white' stroke='#111' stroke-width='3'/>
-<line x1='55.0' y1='0.0' x2='62.0' y2='0.0' stroke='#111' stroke-width='2'/>
-<line x1='53.6' y1='12.2' x2='60.4' y2='13.8' stroke='#111' stroke-width='2'/>
-<line x1='49.6' y1='23.9' x2='55.9' y2='26.9' stroke='#111' stroke-width='2'/>
-<line x1='43.0' y1='34.3' x2='48.5' y2='38.7' stroke='#111' stroke-width='2'/>
-<line x1='34.3' y1='43.0' x2='38.7' y2='48.5' stroke='#111' stroke-width='2'/>
-<line x1='23.9' y1='49.6' x2='26.9' y2='55.9' stroke='#111' stroke-width='2'/>
-<line x1='12.2' y1='53.6' x2='13.8' y2='60.4' stroke='#111' stroke-width='2'/>
-<line x1='0.0' y1='55.0' x2='0.0' y2='62.0' stroke='#111' stroke-width='2'/>
-<line x1='-12.2' y1='53.6' x2='-13.8' y2='60.4' stroke='#111' stroke-width='2'/>
-<line x1='-23.9' y1='49.6' x2='-26.9' y2='55.9' stroke='#111' stroke-width='2'/>
-<line x1='-34.3' y1='43.0' x2='-38.7' y2='48.5' stroke='#111' stroke-width='2'/>
-<line x1='-43.0' y1='34.3' x2='-48.5' y2='38.7' stroke='#111' stroke-width='2'/>
-<line x1='-49.6' y1='23.9' x2='-55.9' y2='26.9' stroke='#111' stroke-width='2'/>
-<line x1='-53.6' y1='12.2' x2='-60.4' y2='13.8' stroke='#111' stroke-width='2'/>
-<line x1='-55.0' y1='0.0' x2='-62.0' y2='0.0' stroke='#111' stroke-width='2'/>
-<line x1='-53.6' y1='-12.2' x2='-60.4' y2='-13.8' stroke='#111' stroke-width='2'/>
-<line x1='-49.6' y1='-23.9' x2='-55.9' y2='-26.9' stroke='#111' stroke-width='2'/>
-<line x1='-43.0' y1='-34.3' x2='-48.5' y2='-38.7' stroke='#111' stroke-width='2'/>
-<line x1='-34.3' y1='-43.0' x2='-38.7' y2='-48.5' stroke='#111' stroke-width='2'/>
-<line x1='-23.9' y1='-49.6' x2='-26.9' y2='-55.9' stroke='#111' stroke-width='2'/>
-<line x1='-12.2' y1='-53.6' x2='-13.8' y2='-60.4' stroke='#111' stroke-width='2'/>
-<line x1='-0.0' y1='-55.0' x2='-0.0' y2='-62.0' stroke='#111' stroke-width='2'/>
-<line x1='12.2' y1='-53.6' x2='13.8' y2='-60.4' stroke='#111' stroke-width='2'/>
-<line x1='23.9' y1='-49.6' x2='26.9' y2='-55.9' stroke='#111' stroke-width='2'/>
-<line x1='34.3' y1='-43.0' x2='38.7' y2='-48.5' stroke='#111' stroke-width='2'/>
-<line x1='43.0' y1='-34.3' x2='48.5' y2='-38.7' stroke='#111' stroke-width='2'/>
-<line x1='49.6' y1='-23.9' x2='55.9' y2='-26.9' stroke='#111' stroke-width='2'/>
-<line x1='53.6' y1='-12.2' x2='60.4' y2='-13.8' stroke='#111' stroke-width='2'/>
-<circle r='46' fill='#f2f2f2' stroke='#111' stroke-width='2'/>
-<circle r='15' fill='#c8c8c8' stroke='#111' stroke-width='2.5'/>
-<rect x='-2.5' y='-10' width='5' height='20' fill='#111'/>
-<rect x='-11' y='-41' width='22' height='15' rx='3' fill='#2a9d3a' stroke='#111' stroke-width='2.5'/>
-<rect x='-11' y='-6' width='22' height='54' rx='9' fill='white' stroke='#111' stroke-width='2.5' transform='rotate(180)'/>
-<circle cx='0' cy='-34' r='5' fill='white' stroke='#111' stroke-width='2.5'/>
-</g>
-<path d='M167.5,658.1 A62,62 0 0 0 114.6,636.2' fill='none' stroke='#111' stroke-width='4.5' marker-end='url(#ah)'/>
-<g transform='translate(205,698) scale(1.0)'>
-<path d='M-10,-2 V-14 A10,10 0 0 1 10,-14 V-2' fill='none' stroke='#111' stroke-width='5'/>
-<rect x='-16' y='-4' width='32' height='26' rx='4' fill='#111'/>
-<circle cx='0' cy='7' r='4' fill='white'/><rect x='-1.5' y='8' width='3' height='8' fill='white'/>
-</g>
-<line x1='232' y1='698' x2='262' y2='698' stroke='#111' stroke-width='5' marker-end='url(#ah)'/>
-<g transform='translate(320,712) rotate(0) scale(0.85)'>
-<circle cx='0' cy='-28' r='15' fill='white' stroke='#111' stroke-width='3'/>
-<circle cx='0' cy='-30' r='5' fill='white' stroke='#111' stroke-width='2.5'/>
-<path d='M-5,-14 V30 H5 V24 H10 V18 H5 V12 H10 V6 H5 V-14' fill='white' stroke='#111' stroke-width='3' stroke-linejoin='round'/>
-</g>
-<line x1='320' y1='660' x2='320' y2='630' stroke='#111' stroke-width='4.5' marker-end='url(#ah)'/>
-<rect x='405' y='615' width='330' height='150' fill='white' stroke='#111' stroke-width='3'/>
-<g transform='translate(490,690) scale(0.7741935483870968)'>
-<circle r='62' fill='white' stroke='#111' stroke-width='3'/>
-<line x1='55.0' y1='0.0' x2='62.0' y2='0.0' stroke='#111' stroke-width='2'/>
-<line x1='53.6' y1='12.2' x2='60.4' y2='13.8' stroke='#111' stroke-width='2'/>
-<line x1='49.6' y1='23.9' x2='55.9' y2='26.9' stroke='#111' stroke-width='2'/>
-<line x1='43.0' y1='34.3' x2='48.5' y2='38.7' stroke='#111' stroke-width='2'/>
-<line x1='34.3' y1='43.0' x2='38.7' y2='48.5' stroke='#111' stroke-width='2'/>
-<line x1='23.9' y1='49.6' x2='26.9' y2='55.9' stroke='#111' stroke-width='2'/>
-<line x1='12.2' y1='53.6' x2='13.8' y2='60.4' stroke='#111' stroke-width='2'/>
-<line x1='0.0' y1='55.0' x2='0.0' y2='62.0' stroke='#111' stroke-width='2'/>
-<line x1='-12.2' y1='53.6' x2='-13.8' y2='60.4' stroke='#111' stroke-width='2'/>
-<line x1='-23.9' y1='49.6' x2='-26.9' y2='55.9' stroke='#111' stroke-width='2'/>
-<line x1='-34.3' y1='43.0' x2='-38.7' y2='48.5' stroke='#111' stroke-width='2'/>
-<line x1='-43.0' y1='34.3' x2='-48.5' y2='38.7' stroke='#111' stroke-width='2'/>
-<line x1='-49.6' y1='23.9' x2='-55.9' y2='26.9' stroke='#111' stroke-width='2'/>
-<line x1='-53.6' y1='12.2' x2='-60.4' y2='13.8' stroke='#111' stroke-width='2'/>
-<line x1='-55.0' y1='0.0' x2='-62.0' y2='0.0' stroke='#111' stroke-width='2'/>
-<line x1='-53.6' y1='-12.2' x2='-60.4' y2='-13.8' stroke='#111' stroke-width='2'/>
-<line x1='-49.6' y1='-23.9' x2='-55.9' y2='-26.9' stroke='#111' stroke-width='2'/>
-<line x1='-43.0' y1='-34.3' x2='-48.5' y2='-38.7' stroke='#111' stroke-width='2'/>
-<line x1='-34.3' y1='-43.0' x2='-38.7' y2='-48.5' stroke='#111' stroke-width='2'/>
-<line x1='-23.9' y1='-49.6' x2='-26.9' y2='-55.9' stroke='#111' stroke-width='2'/>
-<line x1='-12.2' y1='-53.6' x2='-13.8' y2='-60.4' stroke='#111' stroke-width='2'/>
-<line x1='-0.0' y1='-55.0' x2='-0.0' y2='-62.0' stroke='#111' stroke-width='2'/>
-<line x1='12.2' y1='-53.6' x2='13.8' y2='-60.4' stroke='#111' stroke-width='2'/>
-<line x1='23.9' y1='-49.6' x2='26.9' y2='-55.9' stroke='#111' stroke-width='2'/>
-<line x1='34.3' y1='-43.0' x2='38.7' y2='-48.5' stroke='#111' stroke-width='2'/>
-<line x1='43.0' y1='-34.3' x2='48.5' y2='-38.7' stroke='#111' stroke-width='2'/>
-<line x1='49.6' y1='-23.9' x2='55.9' y2='-26.9' stroke='#111' stroke-width='2'/>
-<line x1='53.6' y1='-12.2' x2='60.4' y2='-13.8' stroke='#111' stroke-width='2'/>
-<circle r='46' fill='#f2f2f2' stroke='#111' stroke-width='2'/>
-<circle r='15' fill='#c8c8c8' stroke='#111' stroke-width='2.5'/>
-<rect x='-2.5' y='-10' width='5' height='20' fill='#111'/>
-<rect x='-11' y='-41' width='22' height='15' rx='3' fill='#d62828' stroke='#111' stroke-width='2.5'/>
-</g>
-<circle cx='540' cy='740' r='17' fill='#d62828'/>
-<path d='M533.3888888888889,733.3888888888889 L546.6111111111111,746.6111111111111 M546.6111111111111,733.3888888888889 L533.3888888888889,746.6111111111111' stroke='white' stroke-width='4.722222222222222' stroke-linecap='round'/>
-<g transform='translate(650,690) scale(0.7741935483870968)'>
-<circle r='62' fill='white' stroke='#111' stroke-width='3'/>
-<line x1='55.0' y1='0.0' x2='62.0' y2='0.0' stroke='#111' stroke-width='2'/>
-<line x1='53.6' y1='12.2' x2='60.4' y2='13.8' stroke='#111' stroke-width='2'/>
-<line x1='49.6' y1='23.9' x2='55.9' y2='26.9' stroke='#111' stroke-width='2'/>
-<line x1='43.0' y1='34.3' x2='48.5' y2='38.7' stroke='#111' stroke-width='2'/>
-<line x1='34.3' y1='43.0' x2='38.7' y2='48.5' stroke='#111' stroke-width='2'/>
-<line x1='23.9' y1='49.6' x2='26.9' y2='55.9' stroke='#111' stroke-width='2'/>
-<line x1='12.2' y1='53.6' x2='13.8' y2='60.4' stroke='#111' stroke-width='2'/>
-<line x1='0.0' y1='55.0' x2='0.0' y2='62.0' stroke='#111' stroke-width='2'/>
-<line x1='-12.2' y1='53.6' x2='-13.8' y2='60.4' stroke='#111' stroke-width='2'/>
-<line x1='-23.9' y1='49.6' x2='-26.9' y2='55.9' stroke='#111' stroke-width='2'/>
-<line x1='-34.3' y1='43.0' x2='-38.7' y2='48.5' stroke='#111' stroke-width='2'/>
-<line x1='-43.0' y1='34.3' x2='-48.5' y2='38.7' stroke='#111' stroke-width='2'/>
-<line x1='-49.6' y1='23.9' x2='-55.9' y2='26.9' stroke='#111' stroke-width='2'/>
-<line x1='-53.6' y1='12.2' x2='-60.4' y2='13.8' stroke='#111' stroke-width='2'/>
-<line x1='-55.0' y1='0.0' x2='-62.0' y2='0.0' stroke='#111' stroke-width='2'/>
-<line x1='-53.6' y1='-12.2' x2='-60.4' y2='-13.8' stroke='#111' stroke-width='2'/>
-<line x1='-49.6' y1='-23.9' x2='-55.9' y2='-26.9' stroke='#111' stroke-width='2'/>
-<line x1='-43.0' y1='-34.3' x2='-48.5' y2='-38.7' stroke='#111' stroke-width='2'/>
-<line x1='-34.3' y1='-43.0' x2='-38.7' y2='-48.5' stroke='#111' stroke-width='2'/>
-<line x1='-23.9' y1='-49.6' x2='-26.9' y2='-55.9' stroke='#111' stroke-width='2'/>
-<line x1='-12.2' y1='-53.6' x2='-13.8' y2='-60.4' stroke='#111' stroke-width='2'/>
-<line x1='-0.0' y1='-55.0' x2='-0.0' y2='-62.0' stroke='#111' stroke-width='2'/>
-<line x1='12.2' y1='-53.6' x2='13.8' y2='-60.4' stroke='#111' stroke-width='2'/>
-<line x1='23.9' y1='-49.6' x2='26.9' y2='-55.9' stroke='#111' stroke-width='2'/>
-<line x1='34.3' y1='-43.0' x2='38.7' y2='-48.5' stroke='#111' stroke-width='2'/>
-<line x1='43.0' y1='-34.3' x2='48.5' y2='-38.7' stroke='#111' stroke-width='2'/>
-<line x1='49.6' y1='-23.9' x2='55.9' y2='-26.9' stroke='#111' stroke-width='2'/>
-<line x1='53.6' y1='-12.2' x2='60.4' y2='-13.8' stroke='#111' stroke-width='2'/>
-<circle r='46' fill='#f2f2f2' stroke='#111' stroke-width='2'/>
-<circle r='15' fill='#c8c8c8' stroke='#111' stroke-width='2.5'/>
-<rect x='-2.5' y='-10' width='5' height='20' fill='#111'/>
-<rect x='-11' y='-41' width='22' height='15' rx='3' fill='#2a9d3a' stroke='#111' stroke-width='2.5'/>
-</g>
-<circle cx='700' cy='740' r='17' fill='#2a9d3a'/>
-<polyline points='692.4444444444445,740 698.1111111111111,746.6111111111111 708.5,733.3888888888889' fill='none' stroke='white' stroke-width='4.722222222222222' stroke-linecap='round' stroke-linejoin='round'/>
-<rect x='750' y='615' width='343' height='150' fill='white' stroke='#111' stroke-width='3'/>
-<rect x='800' y='640' width='70' height='100' rx='4' fill='white' stroke='#111' stroke-width='3'/>
-<rect x='878' y='640' width='18' height='100' rx='4' fill='#e2e2e2' stroke='#111' stroke-width='3'/>
-<line x1='915' y1='690' x2='899' y2='690' stroke='#111' stroke-width='5' marker-end='url(#ah)'/>
-<path d='M1010,672 H884 A18,18 0 0 0 884,708 H1010' fill='#f6d7c3' stroke='#111' stroke-width='3'/>
-<path d='M892,676 A12,12 0 0 0 892,704 H904 V676 Z' fill='white' stroke='#111' stroke-width='2'/>
-<circle cx='905' cy='690' r='58' fill='none' stroke='#d62828' stroke-width='8'/>
-<line x1='864' y1='649' x2='946' y2='731' stroke='#d62828' stroke-width='8'/>
-<polygon points='1050,650 1075,695 1025,695' fill='#ffd400' stroke='#111' stroke-width='3' stroke-linejoin='round'/>
-<text x='1050' y='690' text-anchor='middle' font-size='28' fill='#111' font-family='Verdana, DejaVu Sans, Arial, sans-serif' font-weight='bold'>!</text>
+<rect x='20' y='20' width='1083' height='754' fill='none' stroke='#111' stroke-width='3'/>
+<rect x='20' y='700' width='74' height='74' fill='white' stroke='#111' stroke-width='3'/>
+<text x='57' y='752' text-anchor='middle' font-size='44' fill='#111' font-family='Verdana, DejaVu Sans, Arial, sans-serif' font-weight='bold'>N</text>
 </svg>
