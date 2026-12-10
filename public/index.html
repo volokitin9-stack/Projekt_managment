@@ -775,6 +775,18 @@
   .eng-unconfirmed-product{ font-size:11px; color:var(--ink-soft); margin-top:1px; }
   .eng-unconfirmed-meta{ display:flex; flex-direction:column; gap:2px; min-width:150px; flex:1 1 180px; }
   .eng-unconfirmed-reason{ font-size:11px; color:var(--ink-faint); font-style:italic; }
+  .eng-unconfirmed-checkbox{ flex-shrink:0; width:15px; height:15px; cursor:pointer; accent-color:var(--accent); }
+  .eng-unconfirmed-assign{ display:flex; align-items:center; gap:5px; flex-shrink:0; }
+  .eng-unconfirmed-assign select{
+    font-family:"Inter",sans-serif; font-size:10.5px; font-weight:600; padding:3px 6px; border-radius:6px;
+    border:1px solid var(--line); background:var(--surface); color:var(--ink); cursor:pointer;
+  }
+  .eng-unconfirmed-bulk{ display:flex; align-items:center; gap:6px; }
+  .eng-unconfirmed-bulk select{
+    font-family:"Inter",sans-serif; font-size:10.5px; font-weight:600; padding:3px 6px; border-radius:6px;
+    border:1px solid var(--line); background:var(--surface); color:var(--ink); cursor:pointer;
+  }
+  .eng-unconfirmed-select-all{ display:flex; align-items:center; gap:5px; cursor:pointer; }
   @media (max-width:900px){
     .eng-unconfirmed-card{ flex-wrap:wrap; }
   }
@@ -1937,6 +1949,11 @@
   var engColScroll = {};
   var engBoardScrollLeft = 0;
   var engUnconfirmedCollapsed = false;
+  // Массовое назначение этапа в блоке «Этап не подтверждён»: id -> true for a checked project, kept
+  // in JS (not just DOM state) so a background poll's full re-render (renderEngBoard() rebuilds
+  // this strip's innerHTML from scratch) doesn't wipe out which projects were selected, same
+  // reasoning as the filter dropdowns just below (engFilters, re-applied as "selected" on render).
+  var engUnconfirmedSelected = {};
 
   function loadStages(){
     // Stages are configurable server-side (a "stages" table, not a hardcoded
@@ -2200,14 +2217,32 @@
       '</div>'
     );
   }
+  function engStageOptionsHtml(selected){
+    return '<option value="">Назначить этап…</option>' + ENG_STAGES.map(function(s){
+      return '<option value="'+s+'"'+(s===selected?' selected':'')+'>'+escapeHtml(ENG_STAGE_LABELS[s]||s)+'</option>';
+    }).join("");
+  }
   // Compact horizontal card for "Этап не подтверждён" (redesign spec §10.2) - same project data
   // and the same confirm-stage action as before, laid out as a single row instead of a vertical
-  // Kanban tile. The whole row opens the project; the confirm button stops that click from
-  // bubbling via the shared #engView delegated handler's own confirm-stage branch.
+  // Kanban tile. The whole row opens the project; the checkbox/select/buttons all stop that click
+  // from bubbling via the shared #engView delegated handler's own branches below - a plain <select>
+  // has no data-action of its own, so it is wrapped in one (data-action="unconfirmed-assign-group")
+  // specifically to intercept a click before it reaches the row's own "open-eng-project".
   function engUnconfirmedCardHtml(p){
     var reason = p.planned_stage ? ('По плану: '+escapeHtml(ENG_STAGE_LABELS[p.planned_stage]||p.planned_stage)) : "Следующий шаг требует уточнения";
+    // Критическое требование 2: предложенный планом этап - кнопка «Подтвердить». Требование 3: нет
+    // предложения - выпадающий список «Назначить этап» + отдельная кнопка «Применить» (сохраняет
+    // только по нажатию, не при простом выборе в списке).
+    var assignControl = p.planned_stage
+      ? '<button type="button" class="eng-mini-btn" data-action="confirm-stage" data-id="'+p.id+'" data-stage="'+escapeHtml(p.planned_stage)+'">Подтвердить «'+escapeHtml(ENG_STAGE_LABELS[p.planned_stage]||p.planned_stage)+'»</button>'
+      : ('<span class="eng-unconfirmed-assign" data-action="unconfirmed-assign-group">' +
+          '<select aria-label="Назначить этап">'+engStageOptionsHtml(null)+'</select>' +
+          '<button type="button" class="eng-mini-btn" data-action="assign-unconfirmed-stage" data-id="'+p.id+'">Применить</button>' +
+        '</span>');
     return (
       '<div class="eng-unconfirmed-card" data-action="open-eng-project" data-id="'+p.id+'">' +
+        '<input type="checkbox" class="eng-unconfirmed-checkbox" data-action="toggle-unconfirmed-select" data-id="'+p.id+'"'+
+          (engUnconfirmedSelected[p.id] ? ' checked' : '')+' aria-label="Выбрать для массового назначения этапа" title="Выбрать для массового назначения этапа">' +
         engCardThumbHtml(p) +
         '<div class="eng-unconfirmed-main">' +
           '<div class="eng-unconfirmed-title">'+escapeHtml(p.make)+' '+escapeHtml(p.model)+'</div>' +
@@ -2219,7 +2254,7 @@
         '</div>' +
         (p.engineer ? '<span class="eng-card-engineer">'+escapeHtml(p.engineer)+'</span>' : '<span class="eng-card-engineer none">Не назначен</span>') +
         '<span class="eng-priority-pill '+p.prio+'"><span class="dot"></span>'+ENG_PRIORITY_LABELS[p.prio]+'</span>' +
-        (p.planned_stage ? '<button type="button" class="eng-mini-btn" data-action="confirm-stage" data-id="'+p.id+'" data-stage="'+escapeHtml(p.planned_stage)+'">Подтвердить «'+escapeHtml(ENG_STAGE_LABELS[p.planned_stage]||p.planned_stage)+'»</button>' : '') +
+        assignControl +
       '</div>'
     );
   }
@@ -2275,14 +2310,28 @@
 
     var un = document.getElementById("engUnconfirmed");
     if(unconfirmed.length){
+      // Stale selections (a project that got confirmed, or dropped out by a filter change) never
+      // linger in the count or in "Выбрать все"'s own checked state.
+      var unconfirmedIds = {};
+      unconfirmed.forEach(function(p){ unconfirmedIds[p.id] = true; });
+      Object.keys(engUnconfirmedSelected).forEach(function(id){ if(!unconfirmedIds[id]) delete engUnconfirmedSelected[id]; });
+      var selectedCount = Object.keys(engUnconfirmedSelected).length;
+      var allSelected = selectedCount > 0 && selectedCount === unconfirmed.length;
       var withSuggestion = unconfirmed.filter(function(p){ return !!p.planned_stage; }).length;
       un.style.display = "";
       un.className = "eng-unconfirmed" + (engUnconfirmedCollapsed ? " collapsed" : "");
       un.innerHTML =
         '<div class="eng-unconfirmed-head"><span class="eng-unconfirmed-head-title"><span class="icon">'+iconSvg("alert-triangle",14)+'</span><b>Этап не подтверждён</b> · '+unconfirmed.length+' '+ruProjectsWord(unconfirmed.length)+
-        ' · перетащите карточку в колонку или подтвердите предложенный этап</span><span style="display:flex;gap:6px;">' +
-        (withSuggestion ? '<button type="button" class="eng-mini-btn" data-action="confirm-all-suggested">Подтвердить предложенные ('+withSuggestion+')</button>' : '') +
-        '<button type="button" class="eng-mini-btn" data-action="toggle-unconfirmed">'+(engUnconfirmedCollapsed?'Показать':'Свернуть')+'</button></span></div>' +
+        ' · перетащите карточку в колонку, подтвердите предложенный этап или назначьте его вручную</span>' +
+        '<span style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">' +
+          '<label class="eng-unconfirmed-select-all"><input type="checkbox" data-action="toggle-unconfirmed-select-all"'+(allSelected?' checked':'')+'> Выбрать все</label>' +
+          '<span class="eng-unconfirmed-bulk">' +
+            '<select class="eng-unconfirmed-bulk-select" aria-label="Назначить этап выбранным">'+engStageOptionsHtml(null)+'</select>' +
+            '<button type="button" class="eng-mini-btn" data-action="apply-bulk-stage"'+(selectedCount?'':' disabled')+'>Применить к выбранным ('+selectedCount+')</button>' +
+          '</span>' +
+          (withSuggestion ? '<button type="button" class="eng-mini-btn" data-action="confirm-all-suggested">Подтвердить предложенные ('+withSuggestion+')</button>' : '') +
+          '<button type="button" class="eng-mini-btn" data-action="toggle-unconfirmed">'+(engUnconfirmedCollapsed?'Показать':'Свернуть')+'</button>' +
+        '</span></div>' +
         '<div class="eng-unconfirmed-body">'+engSortProjects(unconfirmed).map(engUnconfirmedCardHtml).join("")+'</div>';
     } else {
       un.style.display = "none";
@@ -3502,6 +3551,54 @@
       return;
     }
     if(act === "toggle-unconfirmed"){ engUnconfirmedCollapsed = !engUnconfirmedCollapsed; renderEngBoard(); return; }
+    // "Этап не подтверждён": ручное назначение этапа (одиночное и массовое), требования 3, 5, 6.
+    if(act === "unconfirmed-assign-group"){ e.stopPropagation(); return; }    // a bare <select> click: just don't open the project
+    if(act === "toggle-unconfirmed-select"){
+      e.stopPropagation();
+      var selId = btn.getAttribute("data-id");
+      if(engUnconfirmedSelected[selId]) delete engUnconfirmedSelected[selId]; else engUnconfirmedSelected[selId] = true;
+      renderEngBoard();
+      return;
+    }
+    if(act === "toggle-unconfirmed-select-all"){
+      e.stopPropagation();
+      var unconfirmedNow = engProjects.filter(engMatchesFilters).filter(function(p){ return !p.stage || ENG_STAGES.indexOf(p.stage) === -1; });
+      var alreadyAll = unconfirmedNow.length > 0 && unconfirmedNow.every(function(p){ return engUnconfirmedSelected[p.id]; });
+      if(alreadyAll){ engUnconfirmedSelected = {}; }
+      else { unconfirmedNow.forEach(function(p){ engUnconfirmedSelected[p.id] = true; }); }
+      renderEngBoard();
+      return;
+    }
+    if(act === "assign-unconfirmed-stage"){
+      e.stopPropagation();
+      var pid = btn.getAttribute("data-id");
+      var card = btn.closest(".eng-unconfirmed-card");
+      var sel = card ? card.querySelector("select") : null;
+      var stage = sel ? sel.value : "";
+      if(!stage){ showSyncNote("Выберите этап перед применением"); return; }
+      engMoveStage(pid, stage);
+      return;
+    }
+    if(act === "apply-bulk-stage"){
+      e.stopPropagation();
+      var bulkSel = document.querySelector(".eng-unconfirmed-bulk-select");
+      var bulkStage = bulkSel ? bulkSel.value : "";
+      var ids = Object.keys(engUnconfirmedSelected);
+      if(!bulkStage){ showSyncNote("Выберите этап перед применением"); return; }
+      if(!ids.length) return;
+      if(!window.confirm("Назначить этап «"+(ENG_STAGE_LABELS[bulkStage]||bulkStage)+"» для "+ids.length+" "+ruProjectsWord(ids.length)+"?\nКаждый переход будет записан в историю проекта с текущей датой.")) return;
+      ids.reduce(function(chain, id){
+        var p = engFind(id);
+        if(!p) return chain;
+        return chain.then(function(){
+          return apiFetch("/api/projects/"+encodeURIComponent(id)+"/stage", { method:"POST", body:{ stage:bulkStage, version:p.version } }).catch(function(){});
+        });
+      }, Promise.resolve()).then(function(){
+        engUnconfirmedSelected = {};
+        return loadEngProjects();
+      });
+      return;
+    }
     if(act === "ko-apply" || act === "ko-reject"){
       e.stopPropagation();
       koAction(btn.getAttribute("data-id"), act === "ko-apply" ? "apply" : "reject");
