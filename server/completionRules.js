@@ -8,22 +8,34 @@
 //
 // This module operates ENTIRELY on data already in the store (projects, their activities' own
 // plan_month, and plan_imports' own confirmed-sync status) - it never re-reads Excel and never
-// involves the Windows agent, so it can be re-run at any time, including to retroactively pick up
-// months that were already synced before this feature existed.
+// involves the Windows agent, so it can be re-run at any time.
 //
-// Usage is always two-step, on purpose (never a blind mass reclassification):
-//   preview()  - read-only; reports exactly what would change and why, and flags anything ambiguous
-//                for a person to decide instead.
-//   apply(ids) - writes completion for ONLY the project ids a person passes in (normally the
-//                "complete" list from a preview they just looked at), after re-validating each one
-//                exactly as preview() would (so a stale preview can never apply something that no
-//                longer holds).
+//   preview()            - read-only; reports exactly what would change and why, and flags anything
+//                          ambiguous for a person to decide instead.
+//   apply(ids)           - writes completion for ONLY the project ids given, after re-validating
+//                          each one exactly as preview() would (so a stale list can never apply
+//                          something that no longer holds). Called explicitly by an administrator
+//                          (POST /api/plan-source/completion-apply), or by autoApplyAfterSync below.
+//   autoApplyAfterSync() - called once, automatically, right after server/routes/agent.js records a
+//                          CONFIRMED sync of a month: applies that month's own unambiguous ("complete")
+//                          candidates with NO person involved (this ticket's requirement that an
+//                          obvious hand-over not wait on a review step), scoped to only the pair this
+//                          exact sync just made comparable - never a blanket, retroactive sweep of
+//                          every pair preview() can see. A month pair that was already comparable
+//                          BEFORE this existed is historical backlog, handled separately and
+//                          deliberately NOT automatically (see scripts/completionBackfillReport.js).
+//   confirmManual(items) - the only way to act on a "review" candidate; always explicit, always
+//                          source "manual".
 
 const store = require("./store");
 const projectsModel = require("./projectsModel");
 const reviewQueue = require("./reviewQueueModel");
 
-const SOURCE = "completion_engine";
+// Decision source recorded on completion_confirmed/etc. (field_sources) for every automatic write
+// this module makes - "system_rule", literally, per the KO department's explicit instruction that
+// an automatic Rule-B completion must be distinguishable from a person's own decision ("manual",
+// see confirmManual() below) without inventing a second, parallel status system.
+const SOURCE = "system_rule";
 
 function nowIso() {
   return new Date().toISOString();
@@ -98,11 +110,50 @@ function similarIdentity(a, b) {
     a.vehicle_model !== b.vehicle_model;
 }
 
-// If an implausibly large share of a month's main projects would be "missing" at once, this is far
-// more likely an incomplete/corrupted import of the later month than a genuine mass hand-over - stop
-// and ask a person, per the department's explicit instruction, instead of guessing either way.
+// A large share of a month's main projects disappearing at once is NOT, by itself, a reason to
+// distrust the comparison (department instruction, this ticket: "в новом месяце действительно
+// может завершиться большое количество проектов" - a real end-of-cycle hand-over wave is a normal
+// KO event, not an anomaly). What actually makes a disappearance untrustworthy is whether the
+// LATER month's own import looks complete and well-matched - so that is what gates the blanket
+// "send everything to review" response now; the disappearance ratio itself only ever adds a
+// visibility warning (see MASS_CHANGE_* below), it never blocks on its own.
 const MASS_CHANGE_MIN_COUNT = 3;
 const MASS_CHANGE_FRACTION = 0.3;
+
+// Source-reliability gate: a month's own share of records the PARSER ITSELF could not confidently
+// place (ChangeType.REVIEW - ambiguous identity, duplicate candidates, etc; see
+// plan_agent/report.py:summarize()'s "review" count) is a direct, already-tracked signal of how far
+// to trust that month's data - including its *absences* - independent of how many projects happen
+// to be missing. A month below MIN_RELIABLE_IDENTIFIED is too small a sample either way and is
+// given the benefit of the doubt. A month with no sync_runs entry at all (pre-dates this field, or
+// a record this module cannot see) is likewise never treated as unreliable on that basis alone -
+// only an ACTUAL measured problem ever blocks, never the absence of a measurement.
+const MIN_RELIABLE_IDENTIFIED = 5;
+const MAX_UNRELIABLE_REVIEW_RATIO = 0.2;
+
+// Most recent CONFIRMED (mode:"sync", status:"Completed") sync_runs entry per plan_month - the same
+// record plan_agent always saves (see confirmedMonths() above), just indexed by month instead of
+// turned into a Set, so its own `counts` (identified/review/...) can be read back here.
+function latestCompletedRunByMonth(s) {
+  const byMonth = new Map();
+  (s.sync_runs || []).forEach((r) => {
+    if (r.mode !== "sync" || r.status !== "Completed" || !r.plan_month) return;
+    const prev = byMonth.get(r.plan_month);
+    if (!prev || String(r.finished_at || r.started_at || "") >= String(prev.finished_at || prev.started_at || "")) {
+      byMonth.set(r.plan_month, r);
+    }
+  });
+  return byMonth;
+}
+
+function monthLooksReliable(run) {
+  if (!run) return true;
+  const c = run.counts || {};
+  const identified = Number(c.identified || 0);
+  if (identified < MIN_RELIABLE_IDENTIFIED) return true;
+  const review = Number(c.review || 0);
+  return review / identified <= MAX_UNRELIABLE_REVIEW_RATIO;
+}
 
 // manufacturer|vehicle_model|product_type - identity key for the exact-match ("moved") lookup.
 function exactKey(identity) {
@@ -140,6 +191,7 @@ function computePreview() {
     const pairs = confirmedPairs();
     const allMonths = confirmedMonths();
     const monthIds = idsByMonth(s);
+    const runsByMonth = latestCompletedRunByMonth(s);
     const result = { confirmed_months: allMonths, pairs: pairs.map(([from, to]) => ({ from, to })),
       complete: [], review: [], moved: [], warnings: [] };
     pairs.forEach(([from, to]) => {
@@ -149,11 +201,22 @@ function computePreview() {
       const missing = mainFrom.filter((r) => !idsTo.has(r.id) && !(r.data || {}).completion_confirmed &&
         (r.field_sources || {}).completion_confirmed !== "manual");
       if (!missing.length) return;
-      const massChange = missing.length >= MASS_CHANGE_MIN_COUNT && missing.length >= mainFrom.length * MASS_CHANGE_FRACTION;
+      const highRatio = missing.length >= MASS_CHANGE_MIN_COUNT && missing.length >= mainFrom.length * MASS_CHANGE_FRACTION;
+      const sourceUnreliable = !monthLooksReliable(runsByMonth.get(to)) || !monthLooksReliable(runsByMonth.get(from));
+      // The ratio alone never blocks (see MASS_CHANGE_* comment above) - only an actual measured
+      // reliability problem on either side of the pair does. A high ratio with a clean import is
+      // reported for visibility only; every missing project still goes through the normal per-item
+      // moved/similar/complete classification below, same as a small, unremarkable disappearance.
+      const massChange = sourceUnreliable;
       if (massChange) {
         result.warnings.push(`${from} -> ${to}: ${missing.length} из ${mainFrom.length} проектов основного раздела ` +
-          `отсутствуют в более позднем месяце - похоже на неполный импорт, а не на массовую сдачу; ни один не ` +
-          "помечен автоматически, все отправлены на проверку");
+          `отсутствуют в более позднем месяце, и как минимум один из сравниваемых месяцев выглядит ненадёжно ` +
+          "(большая доля записей потребовала проверки при разборе) - ни один не помечен автоматически, " +
+          "все отправлены на проверку");
+      } else if (highRatio) {
+        result.warnings.push(`${from} -> ${to}: ${missing.length} из ${mainFrom.length} проектов основного раздела ` +
+          "отсутствуют в более позднем месяце - похоже на массовую сдачу; оба месяца синхронизированы без " +
+          "признаков неполного импорта, однозначные случаи завершены автоматически");
       }
       // Built once per pair (not once per missing project, as before): every project present in the
       // later month, indexed for O(1) exact/similar lookup instead of a per-candidate linear scan.
@@ -257,6 +320,29 @@ function apply(projectIds, { actor = null } = {}) {
 }
 
 /**
+ * Called once, right after a sync-run is recorded as a CONFIRMED ("mode":"sync", "status":
+ * "Completed") run for `justConfirmedMonth` (server/routes/agent.js's POST /sync-runs) - the
+ * automatic half of requirement 5/2 of this ticket ("для однозначно установленных завершений
+ * ручное подтверждение администратора не требуется"). Deliberately SCOPED to only the pair(s)
+ * ending at the month this exact sync just confirmed (`missing_from_month === justConfirmedMonth`),
+ * never to every pair preview() can currently see: a month pair that was already comparable BEFORE
+ * this feature shipped (e.g. a November -> December gap synced in the past) is historical backlog,
+ * not a result of "this" sync, and this ticket explicitly requires a separate, approved, one-time
+ * reclassification for that (see scripts/completionBackfillReport.js) rather than having it swept
+ * up silently the next time anyone happens to sync a later month. Writes nothing beyond what
+ * apply() already would for the same ids by hand - still only "complete" candidates, same manual-
+ * priority and idempotency guarantees, same review-queue trail, actor "system_rule" so it is never
+ * mistaken for a person's own decision.
+ */
+function autoApplyAfterSync(justConfirmedMonth, { actor = SOURCE } = {}) {
+  if (!justConfirmedMonth) return { applied: [], skipped: [] };
+  const p = preview();
+  const ids = p.complete.filter((c) => c.missing_from_month === justConfirmedMonth).map((c) => c.project_id);
+  if (!ids.length) return { applied: [], skipped: [] };
+  return apply(ids, { actor });
+}
+
+/**
  * Explicit manual confirmation of ONE OR MORE "review" (or still-"complete") candidates, by an
  * administrator who has looked at them - a separate, intentionally stricter action from apply():
  * apply() only ever touches the "complete" list; this is the only way to act on "review" at all.
@@ -304,4 +390,4 @@ function confirmManual(items, { actor = null } = {}) {
   return { applied, skipped };
 }
 
-module.exports = { confirmedMonths, confirmedPairs, preview, apply, confirmManual, SOURCE };
+module.exports = { confirmedMonths, confirmedPairs, preview, apply, autoApplyAfterSync, confirmManual, SOURCE };

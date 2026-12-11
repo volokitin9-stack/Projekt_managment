@@ -21,6 +21,7 @@ const storage = require("../storage");
 const projectsModel = require("../projectsModel");
 const workflowModel = require("../workflowModel");
 const reviewQueue = require("../reviewQueueModel");
+const completionRules = require("../completionRules");
 const { requireAgentAuth } = require("../auth");
 
 const router = express.Router();
@@ -343,6 +344,16 @@ router.post("/sync-runs", (req, res) => {
     if (i === -1) s.sync_runs.push(run); else s.sync_runs[i] = Object.assign(s.sync_runs[i], run);
   });
   if (b.report) store.saveRunReport(b.id, b.report);
+  // Rule B of the KO completion policy (server/completionRules.js, docs/KO_COMPLETION_STATUS.md):
+  // a CONFIRMED sync of month N is exactly the event that makes the (N-1, N) pair comparable for
+  // the first time - so this is the one place that can auto-apply its unambiguous completions
+  // without a separate admin step, per this ticket's requirement that an obvious hand-over not
+  // wait on a person. Never lets a problem here fail the agent's own sync-run write: completion
+  // detection is a pure read-then-write over already-stored data and can always be retried from
+  // GET /api/plan-source/completion-review if something goes wrong.
+  if (b.mode === "sync" && b.status === "Completed" && b.plan_month) {
+    try { completionRules.autoApplyAfterSync(b.plan_month); } catch (e) { /* see comment above */ }
+  }
   res.status(201).json({ id: b.id });
 });
 
