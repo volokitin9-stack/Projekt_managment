@@ -72,17 +72,12 @@ def test_wey_v9x_disappears_next_month_and_is_completed(tmp_path, backend, make_
     assert not wey.get("completion_confirmed")
 
     _sync_month(agent, backend, dec, "2026-12", "dec.xlsx")
-    assert not next(p for p in projects(backend) if p["manufacturer"] == "WEY").get("completion_confirmed")
 
-    p = preview(backend)
-    assert {"2026-11", "2026-12"} <= set(p["confirmed_months"])
-    assert {"from": "2026-11", "to": "2026-12"} in p["pairs"]
-    hit = _find(p["complete"], project_id=wey["id"])
-    assert hit and hit["last_seen_month"] == "2026-11" and hit["missing_from_month"] == "2026-12"
-    assert not p["review"] and not p["moved"]
-
-    result = apply(backend, [wey["id"]])
-    assert result["applied"] and result["applied"][0]["project_id"] == wey["id"]
+    # the December sync is itself a CONFIRMED sync of the month that makes the (Nov, Dec) pair
+    # comparable for the first time - so this ticket's requirement 2/5 ("для однозначно установленных
+    # завершений ручное подтверждение администратора не требуется") means WEY is ALREADY completed
+    # right here, with no completion-apply call at all (server/routes/agent.js's POST /sync-runs ->
+    # completionRules.autoApplyAfterSync()).
     wey2 = next(p for p in projects(backend) if p["manufacturer"] == "WEY")
     assert wey2["completion_confirmed"] is True
     assert wey2["completion_reason"] == "removed_from_next_month"
@@ -90,8 +85,19 @@ def test_wey_v9x_disappears_next_month_and_is_completed(tmp_path, backend, make_
     assert wey2["completion_detected_at"]
     assert not wey2.get("actual_completion_date")              # never a fabricated completion date
 
+    p = preview(backend)
+    assert {"2026-11", "2026-12"} <= set(p["confirmed_months"])
+    assert {"from": "2026-11", "to": "2026-12"} in p["pairs"]
+    assert not _find(p["complete"], project_id=wey["id"])      # already applied - no longer a candidate
+    assert not p["review"] and not p["moved"]
+
     rq = requests.get(f"{backend}/api/review-queue?kind=completion_event").json()
-    assert any(r["payload"]["project_id"] == wey["id"] for r in rq)
+    ev = next(r for r in rq if r["payload"]["project_id"] == wey["id"])
+    assert ev["source"] == "system_rule"                       # never mistaken for a person's decision
+
+    # the explicit admin endpoint is still available and simply has nothing left to do (idempotent)
+    result = apply(backend, [wey["id"]])
+    assert result["skipped"] == [wey["id"]] and not result["applied"]
 
 
 def test_renamed_project_is_not_auto_completed(tmp_path, backend, make_agent):
@@ -184,8 +190,9 @@ def test_reapply_is_idempotent_and_reappearance_goes_to_review(tmp_path, backend
     wey_id = next(p for p in projects(backend) if p["manufacturer"] == "WEY")["id"]
     _sync_month(agent, backend, dec, "2026-12", "dec.xlsx")
 
+    # the December sync already auto-applied this (see test_wey_v9x_...) - r1 here has nothing left
     r1 = apply(backend, [wey_id])
-    assert r1["applied"] and not r1["skipped"]
+    assert r1["skipped"] == [wey_id] and not r1["applied"]
     before = requests.get(f"{backend}/api/review-queue?kind=completion_event&all=1").json()
 
     # re-running apply with the SAME id a second time: already completed, nothing to do, no duplicate event
@@ -231,7 +238,14 @@ def test_manual_override_is_respected(tmp_path, backend, make_agent):
     assert not _find(p["review"], project_id=wey["id"])
 
 
-def test_mass_disappearance_is_flagged_not_auto_completed(tmp_path, backend, make_agent):
+def test_clean_mass_completion_is_not_blocked_by_disappearance_ratio_alone(tmp_path, backend, make_agent):
+    """Ticket requirement 6: a department-wide wave of hand-overs in one month is a normal KO event
+    ("в новом месяце действительно может завершиться большое количество проектов"), not a reason by
+    itself to distrust the comparison - so 4 out of 5 disappearing, with BOTH months parsed cleanly
+    (no ambiguous/duplicate rows, nothing for the parser itself to flag), must still auto-complete
+    every one of them (no similar/moved candidate exists for any), not get routed to manual review
+    just because of the raw count. The old behaviour (this exact scenario forced into "review",
+    nothing auto-completed) is exactly what this ticket asks to stop doing."""
     nov_tasks = [make_fixtures._task("Петров", "CIS", "ЗК", 1, f"Marque{i}", f"Model{i}", "Защита картера",
                                      "Разработать", "Разработка", "Разработка") for i in range(5)]
     nov = tmp_path / "nov.xlsx"
@@ -244,16 +258,63 @@ def test_mass_disappearance_is_flagged_not_auto_completed(tmp_path, backend, mak
     agent = make_agent(backend)
     _sync_month(agent, backend, nov, "2026-11", "nov.xlsx")
     _sync_month(agent, backend, dec, "2026-12", "dec.xlsx")
+    completed = [p for p in projects(backend) if p.get("completion_confirmed")]
+    assert len(completed) == 4, "the 4 clean, unambiguous disappearances should auto-complete"
+    assert all(p["field_sources"]["completion_confirmed"] == "system_rule" for p in completed)
+    # nothing is left pending - they were classified and applied in the very same sync, so a preview
+    # taken afterwards reports none of them as outstanding candidates (and so no warning either: the
+    # warning is about *un-applied* missing projects, see the next test for the case that stays open)
     p = preview(backend)
-    assert p["warnings"], "a 4-out-of-5 disappearance must be flagged, not silently trusted"
+    assert not p["review"]
     assert not p["complete"]
-    assert len(p["review"]) == 4
 
 
 # ------------------------------------------------------------- manual confirmation of "review" items
 # completion-apply() only ever reads from preview()'s "complete" list - it has no way to confirm a
 # "review" candidate. completion-confirm is the dedicated, separate endpoint for that (admin UI's
 # "Проверка сданных проектов" block, PR with the review-queue widget).
+
+def test_unreliable_import_blocks_mass_completion_even_with_few_missing(tmp_path, backend, make_agent):
+    """Ticket requirement 6, the other half: the protection must stay in place when it is actually
+    warranted - here December's own import has a row the parser itself could not confidently place
+    (no model - plan_agent/profiles/monthly_plan.py's "incomplete_identity" review issue), a direct,
+    already-tracked signal that this month's data (including its *absences*) is not fully trustworthy
+    yet. Even a SINGLE other disappearance must still be held for review rather than auto-completed -
+    unlike the ratio-only check this replaces, this one does not need many missing projects to fire."""
+    nov = tmp_path / "nov.xlsx"
+    dec = tmp_path / "dec.xlsx"
+    _month_workbook(nov, "Ноябрь", [
+        make_fixtures._task("Петров", "CIS", "ЗК", 1, "WEY", "V9X", "Защита картера",
+                            "Разработать", "Разработка", "Разработка"),
+    ])
+    _month_workbook(dec, "Декабрь", [
+        make_fixtures._task("Сидоров", "CIS", "ЗК", 1, "Chery", "Tiggo 4", "Защита картера",
+                            "Разработать", "Разработка", "Разработка"),
+        make_fixtures._task("Сидоров", "CIS", "ЗК", 1, "Chery", "Tiggo 7", "Защита картера",
+                            "Разработать", "Разработка", "Разработка"),
+        make_fixtures._task("Сидоров", "CIS", "ЗК", 1, "Chery", "Tiggo 8", "Защита картера",
+                            "Разработать", "Разработка", "Разработка"),
+        # two rows the parser itself cannot confidently place (manufacturer present, model missing) -
+        # 2 out of 5 records this month (40%), well over the reliability threshold
+        make_fixtures._task("Орлов", "CIS", "ЗК", 1, "Geely", None, "Защита картера",
+                            "Разработать", "Разработка", "Разработка"),
+        make_fixtures._task("Орлов", "CIS", "ЗК", 1, "Omoda", None, "Защита картера",
+                            "Разработать", "Разработка", "Разработка"),
+    ])
+    agent = make_agent(backend)
+    _sync_month(agent, backend, nov, "2026-11", "nov.xlsx")
+    wey = next(p for p in projects(backend) if p["manufacturer"] == "WEY")
+    dec_run = _sync_month(agent, backend, dec, "2026-12", "dec.xlsx")
+    assert dec_run.report["counts"]["review"] >= 2, "the two incomplete-identity rows must themselves need review"
+
+    p = preview(backend)
+    assert p["warnings"]
+    hit = _find(p["review"], project_id=wey["id"])
+    assert hit and hit["reason_code"] == "mass_change"
+    assert not _find(p["complete"], project_id=wey["id"])
+    wey_after = next(x for x in projects(backend) if x["id"] == wey["id"])
+    assert not wey_after.get("completion_confirmed")            # NOT auto-completed - held for review
+
 
 def test_manual_confirm_accepts_a_review_candidate(tmp_path, backend, make_agent):
     nov = tmp_path / "nov.xlsx"
